@@ -4,6 +4,14 @@
   "type": "module",
   "license": "Apache-2.0",
   "description": "Analyze labeled data in TypeScript with Series, DataFrames, joins, grouped statistics, windows and CSV.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/pandas-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/pandas-typescript",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/pandas-typescript/issues"
+  },
   "keywords": [
     "pandas",
     "dataframe",
