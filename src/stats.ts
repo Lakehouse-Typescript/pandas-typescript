@@ -1,0 +1,201 @@
+import { compare, isna, notna, numeric, key, clean, integer } from "./core.js";
+export type Reduction =
+  | "size"
+  | "count"
+  | "nunique"
+  | "sum"
+  | "prod"
+  | "mean"
+  | "median"
+  | "min"
+  | "max"
+  | "std"
+  | "var"
+  | "first"
+  | "last"
+  | "any"
+  | "all";
+export type ReduceOptions = {
+  skipna?: boolean;
+  minCount?: number;
+  ddof?: number;
+};
+export type Interpolation =
+  "linear" | "lower" | "higher" | "midpoint" | "nearest";
+export function quantile(
+  values: readonly unknown[],
+  q = 0.5,
+  interpolation: Interpolation = "linear",
+) {
+  if (!(q >= 0 && q <= 1))
+    throw new RangeError("Quantile must be between 0 and 1");
+  return sortedQuantile(orderedNumbers(values.filter(notna)), q, interpolation);
+}
+function orderedNumbers(values: readonly unknown[]) {
+  return values.map(numeric).sort((a, b) => a - b);
+}
+export function sortedQuantile(
+  sorted: readonly number[],
+  q: number,
+  interpolation: Interpolation = "linear",
+) {
+  if (!sorted.length) return null;
+  const p = (sorted.length - 1) * q,
+    i = Math.floor(p),
+    a = sorted[i],
+    b = sorted[Math.ceil(p)];
+  if (a === b || interpolation === "lower") return a;
+  if (interpolation === "higher") return b;
+  if (interpolation === "midpoint") return a / 2 + b / 2;
+  if (interpolation === "nearest")
+    return p - i === 0.5 ? (i % 2 ? b : a) : sorted[Math.round(p)];
+  const fraction = p - i;
+  if (Number.isFinite(a) && Number.isFinite(b) && !Number.isFinite(b - a))
+    return a * (1 - fraction) + b * fraction;
+  return a + (b - a) * fraction;
+}
+function compensatedSum(values: readonly unknown[], scale = 1) {
+  let sum = 0,
+    correction = 0;
+  for (const v of values) {
+    const x = numeric(v) / scale,
+      t = sum + x;
+    if (Number.isFinite(t))
+      correction += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
+    sum = t;
+  }
+  return sum + correction;
+}
+function magnitude(values: readonly unknown[]) {
+  let max = 0;
+  for (const v of values) max = Math.max(max, Math.abs(numeric(v)));
+  return max;
+}
+export function powerOfTwo(x: number) {
+  return 2 ** Math.min(1023, Math.floor(Math.log2(x)));
+}
+export function reduce(
+  values: readonly unknown[],
+  op: Reduction,
+  opts: ReduceOptions = {},
+): unknown {
+  if (op === "size") return values.length;
+  const valid = values.filter(notna),
+    n = valid.length;
+  if (op === "count") return n;
+  if (op === "nunique") return new Set(valid.map(key)).size;
+  if (
+    (opts.skipna === false && n !== values.length) ||
+    n < integer(opts.minCount ?? 0, 0)
+  )
+    return null;
+  if (op === "first") return valid[0] ?? null;
+  if (op === "last") return valid.at(-1) ?? null;
+  if (op === "any") return valid.some(Boolean);
+  if (op === "all") return valid.every(Boolean);
+  if (op === "median") return sortedQuantile(orderedNumbers(valid), 0.5);
+  if (op === "min" || op === "max")
+    return n
+      ? valid.reduce((a, b) =>
+          compare(a, b) * (op === "min" ? 1 : -1) <= 0 ? a : b,
+        )
+      : null;
+  if (op === "sum" && n && valid.every((v) => typeof v === "string"))
+    return valid.join("");
+  if (
+    (op === "sum" || op === "prod") &&
+    n &&
+    valid.every((v) => typeof v === "bigint")
+  )
+    return valid.reduce(
+      (a, b) => (op === "sum" ? a + b : a * b),
+      op === "sum" ? 0n : 1n,
+    );
+  if (op === "prod") return valid.reduce<number>((a, b) => a * numeric(b), 1);
+  if (op === "mean" || op === "sum") {
+    const sum = compensatedSum(valid);
+    if (op === "sum") return clean(sum);
+    if (!n) return null;
+    if (Number.isFinite(sum)) return sum / n;
+    // The mean of finite values can fit even when their sum overflows.
+    const scale = magnitude(valid);
+    return Number.isFinite(scale) ? (compensatedSum(valid, scale) / n) * scale : clean(sum);
+  }
+  if (op !== "std" && op !== "var")
+    throw new TypeError("Unknown reduction: " + op);
+  const ddof = integer(opts.ddof ?? 1, 0);
+  if (n <= ddof) return null;
+  const max = magnitude(valid);
+  if (!Number.isFinite(max)) return null;
+  if (!max) return 0;
+  const scale = powerOfTwo(max), origin = numeric(valid[0]) / scale;
+  let mean = 0,
+    s = 0,
+    i = 0;
+  for (const v of valid) {
+    const x = numeric(v) / scale - origin,
+      delta = x - mean;
+    mean += delta / ++i;
+    s += delta * (x - mean);
+  }
+  const variance = s / (n - ddof);
+  return clean(op === "std" ? Math.sqrt(variance) * scale : variance * scale * scale);
+}
+export function covariance(
+  a: readonly unknown[],
+  b: readonly unknown[],
+  corr: boolean,
+  ddof = 1,
+  minPeriods = 1,
+) {
+  integer(ddof, 0);
+  integer(minPeriods, 0);
+  // Powers of two rescale extreme units without rounding nearby values together.
+  let scaleX = 1,
+    scaleY = 1,
+    originX = 0,
+    originY = 0;
+  if (corr) {
+    scaleX = scaleY = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (isna(a[i]) || isna(b[i])) continue;
+      scaleX = Math.max(scaleX, Math.abs(numeric(a[i])));
+      scaleY = Math.max(scaleY, Math.abs(numeric(b[i])));
+    }
+    if (
+      !scaleX ||
+      !scaleY ||
+      !Number.isFinite(scaleX) ||
+      !Number.isFinite(scaleY)
+    )
+      return null;
+    scaleX = powerOfTwo(scaleX);
+    scaleY = powerOfTwo(scaleY);
+  }
+  let n = 0,
+    mx = 0,
+    my = 0,
+    c = 0,
+    vx = 0,
+    vy = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (isna(a[i]) || isna(b[i])) continue;
+    if (corr && !n) {
+      originX = numeric(a[i]) / scaleX;
+      originY = numeric(b[i]) / scaleY;
+    }
+    const x = numeric(a[i]) / scaleX - originX,
+      y = numeric(b[i]) / scaleY - originY,
+      dx = x - mx,
+      dy = y - my;
+    mx += dx / ++n;
+    my += dy / n;
+    c += dx * (y - my);
+    vx += dx * (x - mx);
+    vy += dy * (y - my);
+  }
+  if (n < minPeriods || n <= ddof) return null;
+  if (!corr) return clean(c / (n - ddof));
+  if (!vx || !vy) return null;
+  return Math.max(-1, Math.min(1, c / Math.sqrt(vx * vy)));
+}

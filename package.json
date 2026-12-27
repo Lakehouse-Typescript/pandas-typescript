@@ -1,0 +1,50 @@
+{
+  "name": "pandas-typescript",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Analyze labeled data in TypeScript with Series, DataFrames, joins, grouped statistics, windows and CSV.",
+  "keywords": [
+    "pandas",
+    "dataframe",
+    "series",
+    "typescript",
+    "analytics",
+    "csv"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "FEATURES.md",
+    "LICENSE",
+    "examples"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.types.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:parity": "npm run build && node reference/compare.mjs",
+    "test:package": "node scripts/package.mjs",
+    "demo": "npm run build && node examples/sales.mjs",
+    "bench": "npm run build && node scripts/bench.mjs",
+    "format": "prettier --write src test examples reference/*.mjs scripts package.json tsconfig*.json README.md FEATURES.md",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": ">=5.7",
+    "prettier": ">=3"
+  }
+}

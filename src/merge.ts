@@ -1,0 +1,242 @@
+import {
+  buckets,
+  compare,
+  distinct,
+  duplicates,
+  key,
+  names,
+  range,
+  sameIndex,
+  type Names,
+  type Row,
+} from "./core.js";
+import { DataFrame } from "./frame.js";
+import { Series } from "./series.js";
+export type MergeOptions = {
+  how?:
+    "inner" | "left" | "right" | "outer" | "cross" | "left_anti" | "right_anti";
+  on?: Names;
+  leftOn?: Names;
+  rightOn?: Names;
+  sort?: boolean;
+  suffixes?: readonly [string, string];
+  indicator?: boolean | string;
+  validate?:
+    | "one_to_one"
+    | "one_to_many"
+    | "many_to_one"
+    | "many_to_many"
+    | "1:1"
+    | "1:m"
+    | "m:1"
+    | "m:m";
+};
+export function merge(
+  left: DataFrame<object>,
+  right: DataFrame<object>,
+  opts: MergeOptions = {},
+): DataFrame {
+  const how = opts.how ?? "inner";
+  if (
+    ![
+      "inner",
+      "left",
+      "right",
+      "outer",
+      "cross",
+      "left_anti",
+      "right_anti",
+    ].includes(how)
+  )
+    throw new Error("Invalid join type");
+  const cross = how === "cross";
+  const common = left.columns.filter((c) => right.columns.includes(c));
+  if (
+    cross &&
+    (opts.on !== undefined ||
+      opts.leftOn !== undefined ||
+      opts.rightOn !== undefined)
+  )
+    throw new Error("Cross join takes no keys");
+  if (
+    (opts.on !== undefined &&
+      (opts.leftOn !== undefined || opts.rightOn !== undefined)) ||
+    (opts.leftOn === undefined) !== (opts.rightOn === undefined)
+  )
+    throw new Error("Specify on or both leftOn and rightOn");
+  const a = cross ? [] : names(opts.on ?? opts.leftOn ?? common),
+    b = cross ? [] : names(opts.on ?? opts.rightOn ?? common);
+  distinct(a);
+  distinct(b);
+  if (a.length !== b.length || (!cross && !a.length))
+    throw new Error("Expected matching join keys");
+  const shared = a.filter((c, i) => b[i] === c);
+  const overlap = common.filter((c) => !shared.includes(c));
+  const [sx, sy] = opts.suffixes ?? ["_x", "_y"];
+  const rc = right.columns.filter((c) => !shared.includes(c));
+  const columns = [
+    ...left.columns.map((c) => (overlap.includes(c) ? c + sx : c)),
+    ...rc.map((c) => (overlap.includes(c) ? c + sy : c)),
+  ];
+  const indicator = opts.indicator;
+  if (indicator)
+    columns.push(typeof indicator === "string" ? indicator : "_merge");
+  distinct(columns);
+  const keys = (df: DataFrame<object>, cols: string[]) => {
+    const data = cols.map((c) => df.raw(c));
+    return range(df.length).map((i) => data.map((col) => col[i]));
+  };
+  const x = keys(left, a),
+    y = keys(right, b),
+    lx = buckets(x),
+    ry = buckets(y);
+  const validation = opts.validate ?? "m:m";
+  if (
+    ["1:1", "1:m", "one_to_one", "one_to_many"].includes(validation) &&
+    lx.size !== left.length
+  )
+    throw new Error("Left keys are not unique");
+  if (
+    ["1:1", "m:1", "one_to_one", "many_to_one"].includes(validation) &&
+    ry.size !== right.length
+  )
+    throw new Error("Right keys are not unique");
+  const pairs: [number, number, number][] = [];
+  const reverse = how === "right" || how === "right_anti",
+    anti = how === "left_anti" || how === "right_anti";
+  let ordinal = 0;
+  const driver = reverse ? y : x,
+    other = reverse ? lx : ry;
+  driver.forEach((tuple, i) => {
+    const match = other.get(key(tuple));
+    if (match) {
+      if (anti) ordinal += match.length;
+      else
+        for (const j of match)
+          pairs.push(reverse ? [j, i, ordinal++] : [i, j, ordinal++]);
+    } else if (!cross && how !== "inner")
+      pairs.push(reverse ? [-1, i, ordinal++] : [i, -1, ordinal++]);
+  });
+  if (how === "outer")
+    y.forEach((tuple, i) => {
+      if (!lx.has(key(tuple))) pairs.push([-1, i, ordinal++]);
+    });
+  if (how === "outer" || opts.sort)
+    pairs.sort(([i, j], [u, v]) => compare(x[i] ?? y[j], x[u] ?? y[v]));
+  const data = left.columns.map((c) => {
+    const l = left.raw(c),
+      r = shared.includes(c) ? right.raw(c) : undefined;
+    return pairs.map(([i, j]) => (i < 0 ? (r?.[j] ?? null) : l[i]));
+  });
+  for (const c of rc) {
+    const r = right.raw(c);
+    data.push(pairs.map(([, j]) => (j < 0 ? null : r[j])));
+  }
+  if (indicator)
+    data.push(
+      pairs.map(([i, j]) =>
+        i < 0 ? "right_only" : j < 0 ? "left_only" : "both",
+      ),
+    );
+  return new DataFrame<Row>(
+    Object.fromEntries(columns.map((c, i) => [c, data[i]])),
+    { columns, index: anti ? pairs.map((p) => p[2]) : range(pairs.length) },
+  );
+}
+export type ConcatOptions = {
+  axis?: 0 | 1;
+  join?: "inner" | "outer";
+  ignoreIndex?: boolean;
+  verifyIntegrity?: boolean;
+  sort?: boolean;
+};
+export function concat(
+  items: readonly Series[],
+  opts?: ConcatOptions & { axis?: 0 },
+): Series;
+export function concat(
+  items: readonly (DataFrame<object> | Series)[],
+  opts?: ConcatOptions,
+): DataFrame;
+export function concat(
+  items: readonly (DataFrame<object> | Series)[],
+  opts: ConcatOptions = {},
+): DataFrame | Series {
+  if (!items.length) throw new Error("Expected objects to concatenate");
+  if (opts.axis !== 1) {
+    const index = opts.ignoreIndex
+      ? range(items.reduce((n, it) => n + it.length, 0))
+      : items.flatMap((it) => it.index);
+    if (opts.verifyIntegrity && duplicates(index).some(Boolean))
+      throw new Error("Overlapping index");
+    if (items.every((it) => it instanceof Series)) {
+      const name = items[0].name;
+      return new Series(
+        items.flatMap((it) => it.values),
+        {
+          index,
+          name: items.every((it) => it.name === name) ? name : undefined,
+          indexName:
+            !opts.ignoreIndex &&
+            items.every((it) => it.indexName === items[0].indexName)
+              ? items[0].indexName
+              : undefined,
+        },
+      );
+    }
+    const frames = items.map((it) =>
+      it instanceof Series ? it.toFrame() : it,
+    );
+    const columns = [...new Set(frames.flatMap((f) => f.columns))].filter(
+      (c) =>
+        opts.join !== "inner" || frames.every((f) => f.columns.includes(c)),
+    );
+    if (opts.sort) columns.sort();
+    const data = Object.fromEntries(
+      columns.map((c) => [
+        c,
+        frames.flatMap((f) =>
+          f.columns.includes(c) ? f.raw(c) : Array(f.length).fill(null),
+        ),
+      ]),
+    );
+    const indexNames =
+      !opts.ignoreIndex &&
+      frames.every((f) => sameIndex(f.indexNames, frames[0].indexNames))
+        ? frames[0].indexNames
+        : [];
+    return new DataFrame<Row>(data, { columns, index, indexNames });
+  }
+  const frames = items.map((it, i) =>
+    it instanceof Series ? it.toFrame(it.name ?? String(i)) : it,
+  );
+  let index = frames[0].index;
+  if (!frames.every((f) => sameIndex(f.index, index))) {
+    const labels = frames.flatMap((f) => f.index),
+      dups = duplicates(labels);
+    const sets = frames.map((f) => new Set(f.index.map(key)));
+    index = labels.filter(
+      (x, i) =>
+        !dups[i] &&
+        (opts.join !== "inner" || sets.every((set) => set.has(key(x)))),
+    );
+  }
+  if (opts.sort) index = [...index].sort((a, b) => compare(a, b));
+  const entries = frames.flatMap((f) => {
+    const g = f.reindex(index);
+    return g.columns.map((c) => [c, g.raw(c)] as const);
+  });
+  const columns = entries.map(([c], i) => (opts.ignoreIndex ? String(i) : c));
+  return new DataFrame<Row>(
+    Object.fromEntries(entries.map(([, v], i) => [columns[i], v])),
+    {
+      columns,
+      index,
+      indexNames: frames.every((f) =>
+        sameIndex(f.indexNames, frames[0].indexNames),
+      )
+        ? frames[0].indexNames
+        : [],
+    },
+  );
+}

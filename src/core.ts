@@ -1,0 +1,232 @@
+export type Scalar = string | number | boolean | bigint | Date | null;
+export type Label = Scalar | readonly Scalar[];
+export type Row = Record<string, unknown>;
+export type Names = string | readonly string[];
+export type Keep = "first" | "last" | false;
+export type DType =
+  "number" | "string" | "boolean" | "bigint" | "datetime" | "object" | "null";
+export type SortOptions = {
+  ascending?: boolean;
+  naPosition?: "first" | "last";
+};
+export const isna = (x: unknown): boolean =>
+  x == null ||
+  (typeof x === "number" && Number.isNaN(x)) ||
+  (x instanceof Date && Number.isNaN(x.getTime()));
+export const notna = (x: unknown) => !isna(x);
+export const clean = <T>(x: T): NonNullable<T> | null =>
+  isna(x) ? null : (x as NonNullable<T>);
+export function dtype(values: Iterable<unknown>): DType {
+  let kind: DType = "null";
+  for (const v of values) {
+    if (isna(v)) continue;
+    const t = v instanceof Date ? "datetime" : typeof v;
+    const next =
+      t === "number" ||
+      t === "string" ||
+      t === "boolean" ||
+      t === "bigint" ||
+      t === "datetime"
+        ? t
+        : "object";
+    if (kind !== "null" && kind !== next) return "object";
+    kind = next;
+  }
+  return kind;
+}
+export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+export function integer(n: number, min = Number.MIN_SAFE_INTEGER) {
+  if (!Number.isSafeInteger(n) || n < min)
+    throw new RangeError(`Expected an integer >= ${min}, got ${n}`);
+  return n;
+}
+export function position(i: number, n: number) {
+  integer(i);
+  const p = i < 0 ? n + i : i;
+  if (p < 0 || p >= n)
+    throw new RangeError(`Position ${i} outside length ${n}`);
+  return p;
+}
+export function names(x: Names): string[] {
+  return typeof x === "string" ? [x] : [...x];
+}
+export function distinct(columns: readonly string[]) {
+  if (
+    columns.some((c) => typeof c !== "string") ||
+    new Set(columns).size !== columns.length
+  )
+    throw new Error("Column names must be unique strings");
+  return columns;
+}
+export function assertLength(actual: number, expected: number) {
+  if (actual !== expected)
+    throw new RangeError(
+      `Length mismatch: expected ${expected}, got ${actual}`,
+    );
+}
+export function label(x: unknown): Label {
+  if (isna(x)) return null;
+  if (
+    typeof x === "string" ||
+    typeof x === "number" ||
+    typeof x === "boolean" ||
+    typeof x === "bigint" ||
+    x instanceof Date
+  )
+    return x;
+  if (Array.isArray(x))
+    return Object.freeze(
+      x.map((v) => {
+        if (Array.isArray(v)) throw new TypeError("Nested index tuple");
+        return label(v) as Scalar;
+      }),
+    );
+  throw new TypeError("Index keys must be scalars or tuples of scalars");
+}
+export function makeIndex(
+  n: number,
+  index?: readonly Label[],
+): readonly Label[] {
+  if (!index) return Object.freeze(range(n));
+  assertLength(index.length, n);
+  return Object.freeze(index.map(label));
+}
+// Length prefixes keep arbitrary strings and tuple boundaries distinct.
+export function key(v: unknown): string {
+  if (isna(v)) return "n";
+  if (v instanceof Date) return "d" + v.getTime();
+  if (Array.isArray(v))
+    return (
+      "a" +
+      v
+        .map((x) => {
+          const k = key(x);
+          return k.length + ":" + k;
+        })
+        .join("")
+    );
+  switch (typeof v) {
+    case "string":
+      return "s" + v;
+    case "boolean":
+      return "b" + v;
+    case "bigint":
+      return "i" + v;
+    case "number":
+      return "f" + v;
+    default:
+      throw new TypeError("Expected a scalar or tuple key");
+  }
+}
+export function equal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (isna(a) || isna(b)) return isna(a) && isna(b);
+  if (a instanceof Date && b instanceof Date) return +a === +b;
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((v, i) => equal(v, b[i]))
+  );
+}
+export function compare(
+  a: unknown,
+  b: unknown,
+  opts: SortOptions = {},
+): number {
+  if (equal(a, b)) return 0;
+  if (isna(a) || isna(b))
+    return (isna(a) ? 1 : -1) * (opts.naPosition === "first" ? -1 : 1);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const c = compare(a[i], b[i], opts);
+      if (c) return c;
+    }
+    return compare(a.length, b.length, opts);
+  }
+  const sign = opts.ascending === false ? -1 : 1;
+  if (typeof a !== typeof b) return (typeof a < typeof b ? -1 : 1) * sign;
+  return (a! < b! ? -1 : 1) * sign;
+}
+export function buckets(values: readonly unknown[]) {
+  const map = new Map<string, number[]>();
+  values.forEach((x, i) => {
+    const k = key(x);
+    const indices = map.get(k);
+    if (indices) indices.push(i);
+    else map.set(k, [i]);
+  });
+  return map;
+}
+export function duplicates(values: readonly unknown[], keep: Keep = "first") {
+  const out = values.map(() => false);
+  for (const group of buckets(values).values()) {
+    if (group.length < 2) continue;
+    const saved =
+      keep === false ? -1 : keep === "last" ? group.at(-1) : group[0];
+    for (const i of group) out[i] = i !== saved;
+  }
+  return out;
+}
+export function sameIndex(a: readonly Label[], b: readonly Label[]) {
+  return a.length === b.length && a.every((v, i) => equal(v, b[i]));
+}
+export function lookup(index: readonly Label[], labels: readonly Label[]) {
+  const map = buckets(index);
+  return labels.flatMap((v) => {
+    const hits = map.get(key(v));
+    if (!hits) throw new Error("Unknown label: " + String(v));
+    return hits;
+  });
+}
+export function reindexer(index: readonly Label[], target: readonly Label[]) {
+  if (sameIndex(index, target)) return range(index.length);
+  const map = buckets(index);
+  if (map.size !== index.length)
+    throw new Error("Cannot reindex from duplicate labels");
+  return target.map((v) => map.get(key(v))?.[0] ?? -1);
+}
+export function align(
+  left: readonly Label[],
+  right: readonly Label[],
+  how: "inner" | "outer" = "outer",
+) {
+  if (sameIndex(left, right))
+    return { index: left, l: range(left.length), r: range(right.length) };
+  const a = buckets(left),
+    b = buckets(right);
+  const labels = [...a.values()]
+    .map((g) => left[g[0]])
+    .filter((v) => how === "outer" || b.has(key(v)));
+  if (how === "outer") {
+    for (const [k, g] of b) if (!a.has(k)) labels.push(right[g[0]]);
+    labels.sort((x, y) => compare(x, y));
+  }
+  const index: Label[] = [],
+    l: number[] = [],
+    r: number[] = [];
+  for (const v of labels) {
+    const k = key(v);
+    for (const i of a.get(k) ?? [-1])
+      for (const j of b.get(k) ?? [-1]) {
+        index.push(v);
+        l.push(i);
+        r.push(j);
+      }
+  }
+  return { index, l, r };
+}
+export function maskPositions(n: number, mask: readonly (boolean | null)[]) {
+  assertLength(mask.length, n);
+  return range(n).filter((i) => {
+    const v = mask[i];
+    if (v !== null && typeof v !== "boolean")
+      throw new TypeError("Expected boolean mask");
+    return v;
+  });
+}
+export function numeric(x: unknown): number {
+  if (typeof x === "boolean") return Number(x);
+  if (typeof x !== "number") throw new TypeError("Expected numeric data");
+  return x;
+}
