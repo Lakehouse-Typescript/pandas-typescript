@@ -221,6 +221,48 @@ test("group reductions include null groups on request, preserve discovery order 
     ["b", 8, 0],
   ]);
 });
+test("single-column grouping and joins preserve typed keys and match by value", () => {
+  const left = new DataFrame({
+    k: [1, "1", [1, "x"], new Date(0), [1, "x"], null, NaN],
+    v: [1, 2, 3, 4, 5, 6, 7],
+  });
+  const totals = left.groupBy("k", { sort: false, dropna: false }).sum();
+  assert.deepEqual(totals.index, [1, "1", [1, "x"], new Date(0), null]);
+  assert.deepEqual(totals.get("v").values, [1, 2, 8, 4, 13]);
+  const right = new DataFrame({
+    k: [new Date(0), [1, "x"], "1", 1, null],
+    total: [4, 8, 2, 1, 13],
+  });
+  const result = left.merge(right, { on: "k", validate: "m:1" });
+  assert.deepEqual(result.get("total").values, [1, 2, 8, 4, 8, 13, 13]);
+  assert.deepEqual(
+    right.merge(left, { on: "k", how: "right", validate: "1:m" }).get("v").values,
+    left.get("v").values,
+  );
+  assert.throws(
+    () => right.merge(left, { on: "k", how: "right", validate: "1:1" }),
+    /Right keys/,
+  );
+});
+test("single-column keys include gaps in sparse record arrays", () => {
+  const rows = [{ k: 1 }, , { k: 2 }];
+  const frame = new DataFrame(rows, { columns: ["k"] });
+  assert.deepEqual(
+    frame.groupBy("k", { dropna: false }).size().index,
+    [1, 2, null],
+  );
+  const missing = new DataFrame({ k: [null], matched: [true] });
+  assert.deepEqual(frame.merge(missing, { on: "k", how: "left" }).values, [
+    [1, null],
+    [null, true],
+    [2, null],
+  ]);
+  assert.deepEqual(missing.merge(frame, { on: "k" }).values, [[null, true]]);
+  const other = new DataFrame({ k: [3] });
+  assert.deepEqual(other.merge(frame, { on: "k", how: "outer" }).values, [
+    [1], [2], [3], [null],
+  ]);
+});
 test("outer join orders keys, expands duplicates and matches nulls", () => {
   const a = new DataFrame({ k: [2, 1, 2, null], x: [1, 2, null, 4] }),
     b = new DataFrame({ k: [3, 2, 2, null], x: [7, 8, 9, 10] });

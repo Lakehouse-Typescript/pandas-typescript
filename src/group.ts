@@ -37,9 +37,15 @@ export class GroupBy<R extends object = Row> {
     if (!this.by.length) throw new Error("Expected grouping columns");
     this.asIndex = opts.asIndex ?? true;
     const cols = this.by.map((c) => frame.raw(c));
-    const keys = range(frame.length).map((i) => cols.map((c) => c[i]));
-    this.groups = [...buckets(keys).values()]
-      .map((positions) => ({ values: keys[positions[0]], positions }))
+    const tuples =
+      cols.length === 1
+        ? undefined
+        : range(frame.length).map((i) => cols.map((c) => c[i]));
+    this.groups = [...buckets(tuples ?? cols[0]).values()]
+      .map((positions) => ({
+        values: tuples ? tuples[positions[0]] : [cols[0][positions[0]]],
+        positions,
+      }))
       .filter((g) => opts.dropna === false || !g.values.some(isna));
     if (opts.sort !== false)
       this.groups.sort((a, b) => compare(a.values, b.values));

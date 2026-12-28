@@ -83,32 +83,34 @@ export function merge(
     columns.push(typeof indicator === "string" ? indicator : "_merge");
   distinct(columns);
   const keys = (df: DataFrame<object>, cols: string[]) => {
+    if (cols.length === 1) return df.raw(cols[0]);
     const data = cols.map((c) => df.raw(c));
     return range(df.length).map((i) => data.map((col) => col[i]));
   };
-  const x = keys(left, a),
-    y = keys(right, b),
-    lx = buckets(x),
-    ry = buckets(y);
-  const validation = opts.validate ?? "m:m";
-  if (
-    ["1:1", "1:m", "one_to_one", "one_to_many"].includes(validation) &&
-    lx.size !== left.length
-  )
-    throw new Error("Left keys are not unique");
-  if (
-    ["1:1", "m:1", "one_to_one", "many_to_one"].includes(validation) &&
-    ry.size !== right.length
-  )
-    throw new Error("Right keys are not unique");
-  const pairs: [number, number, number][] = [];
   const reverse = how === "right" || how === "right_anti",
     anti = how === "left_anti" || how === "right_anti";
+  const validation = opts.validate ?? "m:m",
+    uniqueLeft = ["1:1", "1:m", "one_to_one", "one_to_many"].includes(
+      validation,
+    ),
+    uniqueRight = ["1:1", "m:1", "one_to_one", "many_to_one"].includes(
+      validation,
+    );
+  // Only uniqueness checks and outer joins need an index on the driving side.
+  const x = keys(left, a),
+    y = keys(right, b),
+    lx = reverse || how === "outer" || uniqueLeft ? buckets(x) : undefined,
+    ry = !reverse || uniqueRight ? buckets(y) : undefined;
+  if (uniqueLeft && lx?.size !== left.length)
+    throw new Error("Left keys are not unique");
+  if (uniqueRight && ry?.size !== right.length)
+    throw new Error("Right keys are not unique");
+  const pairs: [number, number, number][] = [];
   let ordinal = 0;
   const driver = reverse ? y : x,
-    other = reverse ? lx : ry;
-  driver.forEach((tuple, i) => {
-    const match = other.get(key(tuple));
+    other = reverse ? lx! : ry!;
+  for (let i = 0; i < driver.length; i++) {
+    const match = other.get(key(driver[i]));
     if (match) {
       if (anti) ordinal += match.length;
       else
@@ -116,13 +118,14 @@ export function merge(
           pairs.push(reverse ? [j, i, ordinal++] : [i, j, ordinal++]);
     } else if (!cross && how !== "inner")
       pairs.push(reverse ? [-1, i, ordinal++] : [i, -1, ordinal++]);
-  });
-  if (how === "outer")
-    y.forEach((tuple, i) => {
-      if (!lx.has(key(tuple))) pairs.push([-1, i, ordinal++]);
-    });
+  }
+  if (how === "outer" && lx)
+    for (let i = 0; i < y.length; i++)
+      if (!lx.has(key(y[i]))) pairs.push([-1, i, ordinal++]);
   if (how === "outer" || opts.sort)
-    pairs.sort(([i, j], [u, v]) => compare(x[i] ?? y[j], x[u] ?? y[v]));
+    pairs.sort(([i, j], [u, v]) =>
+      compare(i < 0 ? y[j] : x[i], u < 0 ? y[v] : x[u]),
+    );
   const data = left.columns.map((c) => {
     const l = left.raw(c),
       r = shared.includes(c) ? right.raw(c) : undefined;

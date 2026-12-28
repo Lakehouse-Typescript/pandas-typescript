@@ -150,12 +150,13 @@ export function compare(
 }
 export function buckets(values: readonly unknown[]) {
   const map = new Map<string, number[]>();
-  values.forEach((x, i) => {
-    const k = key(x);
+  // A gap in a sparse record column is a row with a missing key.
+  for (let i = 0; i < values.length; i++) {
+    const k = key(values[i]);
     const indices = map.get(k);
     if (indices) indices.push(i);
     else map.set(k, [i]);
-  });
+  }
   return map;
 }
 export function duplicates(values: readonly unknown[], keep: Keep = "first") {
