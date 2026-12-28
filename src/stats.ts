@@ -151,27 +151,18 @@ export function covariance(
   integer(ddof, 0);
   integer(minPeriods, 0);
   // Powers of two rescale extreme units without rounding nearby values together.
-  let scaleX = 1,
-    scaleY = 1,
+  let scaleX = 0,
+    scaleY = 0,
     originX = 0,
     originY = 0;
-  if (corr) {
-    scaleX = scaleY = 0;
-    for (let i = 0; i < a.length; i++) {
-      if (isna(a[i]) || isna(b[i])) continue;
-      scaleX = Math.max(scaleX, Math.abs(numeric(a[i])));
-      scaleY = Math.max(scaleY, Math.abs(numeric(b[i])));
-    }
-    if (
-      !scaleX ||
-      !scaleY ||
-      !Number.isFinite(scaleX) ||
-      !Number.isFinite(scaleY)
-    )
-      return null;
-    scaleX = powerOfTwo(scaleX);
-    scaleY = powerOfTwo(scaleY);
+  for (let i = 0; i < a.length; i++) {
+    if (isna(a[i]) || isna(b[i])) continue;
+    scaleX = Math.max(scaleX, Math.abs(numeric(a[i])));
+    scaleY = Math.max(scaleY, Math.abs(numeric(b[i])));
   }
+  if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) return null;
+  scaleX = powerOfTwo(scaleX) || 1;
+  scaleY = powerOfTwo(scaleY) || 1;
   let n = 0,
     mx = 0,
     my = 0,
@@ -180,7 +171,7 @@ export function covariance(
     vy = 0;
   for (let i = 0; i < a.length; i++) {
     if (isna(a[i]) || isna(b[i])) continue;
-    if (corr && !n) {
+    if (!n) {
       originX = numeric(a[i]) / scaleX;
       originY = numeric(b[i]) / scaleY;
     }
@@ -190,12 +181,23 @@ export function covariance(
       dy = y - my;
     mx += dx / ++n;
     my += dy / n;
-    c += dx * (y - my);
-    vx += dx * (x - mx);
-    vy += dy * (y - my);
+    // Average the two equivalent Welford updates so swapping columns gives
+    // the same result and a column paired with itself follows var().
+    c += (dx * (y - my) + dy * (x - mx)) / 2;
+    if (corr) {
+      vx += dx * (x - mx);
+      vy += dy * (y - my);
+    }
   }
   if (n < minPeriods || n <= ddof) return null;
-  if (!corr) return clean(c / (n - ddof));
+  if (!corr) {
+    const value = c / (n - ddof);
+    // Combine opposite scales first. Two large or two small scales can
+    // overflow or underflow on their own even when the covariance fits.
+    const lo = Math.min(scaleX, scaleY),
+      hi = Math.max(scaleX, scaleY);
+    return lo < 1 && hi > 1 ? value * (lo * hi) : value * hi * lo;
+  }
   if (!vx || !vy) return null;
   return Math.max(-1, Math.min(1, c / Math.sqrt(vx * vy)));
 }

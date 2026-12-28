@@ -176,6 +176,31 @@ test("date and string accessors compose across nullable inputs", () => {
   );
   assert.throws(() => s.dt.day, /Date/);
 });
+test("covariance matrices are symmetric and agree with column variances", () => {
+  const base = 2 ** 52;
+  const frame = new DataFrame({ x: [base, base + 1], y: [1, 2], z: [1, null] });
+  assert.deepEqual(frame.cov().values, [
+    [0.5, 0.5, null],
+    [0.5, 0.5, null],
+    [null, null, null],
+  ]);
+  assert.equal(frame.cov(3).at("x", "y"), null);
+  const labeled = new DataFrame(
+    { x: [base + 1, base, base], y: [0, 1, 2], tag: ["a", "b", "c"] },
+    { index: ["a", "a", "b"] },
+  );
+  for (const op of ["cov", "corr"]) {
+    const matrix = labeled[op]();
+    assert.deepEqual(matrix.columns, ["x", "y"]);
+    for (const a of matrix.columns) {
+      for (const b of matrix.columns) {
+        assert.equal(matrix.at(a, b), labeled.get(a)[op](labeled.get(b)));
+        assert.equal(matrix.at(a, b), matrix.at(b, a));
+      }
+      assert.equal(matrix.at(a, a), op === "cov" ? labeled.get(a).var() : 1);
+    }
+  }
+});
 test("rolling statistics, shifts and reductions compose column-wise", () => {
   const df = new DataFrame({ x: [1, 2, 3], y: [4, 5, 6] });
   for (const op of [

@@ -43,7 +43,7 @@ import {
   type PivotTableOptions,
 } from "./reshape.js";
 import { writeCSV, type CSVWriteOptions } from "./io.js";
-import type { Reduction, ReduceOptions } from "./stats.js";
+import { covariance, type Reduction, type ReduceOptions } from "./stats.js";
 import type { WindowOptions } from "./window.js";
 
 export type Columns<R extends object> = {
@@ -651,16 +651,16 @@ export class DataFrame<R extends object = Row> {
   }
   private pairwise(op: "corr" | "cov", minPeriods: number): DataFrame {
     const cols = this.numericColumns(),
-      series = cols.map((c) => this.column(c));
-    return DataFrame.fromRows(
-      series.map((s) =>
-        series.map((t) =>
-          op === "corr" ? s.corr(t, minPeriods) : s.cov(t, 1, minPeriods),
-        ),
-      ),
-      cols,
-      { index: cols },
-    );
+      data = cols.map((c) => this.raw(c)),
+      rows = cols.map(() => new Array<number | null>(cols.length));
+    // Frame columns already share an index. Compute each aligned pair once.
+    for (let i = 0; i < cols.length; i++) {
+      for (let j = 0; j <= i; j++) {
+        const value = covariance(data[i], data[j], op === "corr", 1, minPeriods);
+        rows[i][j] = rows[j][i] = value;
+      }
+    }
+    return DataFrame.fromRows(rows, cols, { index: cols });
   }
   corr(minPeriods = 1) {
     return this.pairwise("corr", minPeriods);

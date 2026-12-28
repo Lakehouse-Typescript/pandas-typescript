@@ -176,6 +176,43 @@ test("quantiles and correlations stay finite across extreme scales", () => {
     assert.ok(Math.abs(values.corr(reversed) + 1) < 1e-12);
   }
 });
+test("covariance centers aligned pairs before averaging large offsets", () => {
+  const base = 2 ** 52;
+  const x = new Series([base, base + 1]);
+  const y = new Series([1, 2]);
+  assert.equal(x.cov(y), 0.5);
+  assert.equal(y.cov(x), 0.5);
+  assert.equal(x.cov(x), x.var());
+  assert.equal(x.cov(y, 0), 0.25);
+  assert.equal(x.cov(y, 2), null);
+  const a = new Series([null, base, base + 1, 1e308], {
+    index: ["a", "b", "c", "d"],
+  });
+  const b = new Series([null, -1, 1, 1e308], {
+    index: ["d", "c", "b", "a"],
+  });
+  assert.equal(a.cov(b, 1, 2), -1);
+  assert.equal(b.cov(a, 1, 2), -1);
+  assert.equal(a.cov(b, 1, 3), null);
+  assert.equal(a.corr(b), -1);
+});
+test("covariance restores both units without intermediate overflow or underflow", () => {
+  const huge = new Series([-(2 ** 1023), 2 ** 1023]);
+  const tiny = new Series([-Number.MIN_VALUE, Number.MIN_VALUE]);
+  assert.equal(huge.cov(tiny), 2 ** -50);
+  assert.equal(tiny.cov(huge), 2 ** -50);
+  const near = new Series([2 ** 550, 2 ** 550 + 2 ** 498]);
+  assert.equal(near.cov(near), 2 ** 995);
+  const subnormal = new Series([-(2 ** -538), 2 ** -538]);
+  assert.equal(
+    subnormal.cov(new Series([-(2 ** -537), 2 ** -537])),
+    Number.MIN_VALUE,
+  );
+  assert.equal(huge.cov(new Series([0, 0])), 0);
+  assert.equal(huge.cov(new Series([0, Infinity])), null);
+  assert.equal(huge.cov(new Series([null, null]), 0, 0), null);
+  assert.equal(huge.cov(new Series([null, 0]), 0), 0);
+});
 test("value counts, tied ranks, stable sorting and duplicates", () => {
   assert.deepEqual(s.value_counts().values, [2, 1, 1]);
   assert.deepEqual(
