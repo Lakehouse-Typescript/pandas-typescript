@@ -148,6 +148,27 @@ export function compare(
   if (typeof a !== typeof b) return (typeof a < typeof b ? -1 : 1) * sign;
   return (a! < b! ? -1 : 1) * sign;
 }
+
+// Values share a numeric order. Labels, joins and group keys retain their
+// type-specific order, including when groups spill to SQLite.
+export function compareValues(a: unknown, b: unknown, opts: SortOptions = {}) {
+  if (typeof a === typeof b || isna(a) || isna(b)) return compare(a, b, opts);
+  const left = typeof a === "bigint" ? "number" : typeof a;
+  const right = typeof b === "bigint" ? "number" : typeof b;
+  const sign = opts.ascending === false ? -1 : 1;
+  if (left !== right) return (left < right ? -1 : 1) * sign;
+  // Native relational comparisons retain every bigint bit, even above 2^53.
+  return (a! < b! ? -1 : a! > b! ? 1 : 0) * sign;
+}
+
+export function equalValues(a: unknown, b: unknown) {
+  if (typeof a === "bigint" && typeof b === "number")
+    return Number.isInteger(b) && a === BigInt(b);
+  if (typeof b === "bigint" && typeof a === "number")
+    return Number.isInteger(a) && BigInt(a) === b;
+  return equal(a, b);
+}
+
 export function buckets(values: readonly unknown[]) {
   const map = new Map<string, number[]>();
   // A gap in a sparse record column is a row with a missing key.

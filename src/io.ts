@@ -239,16 +239,65 @@ export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
   });
   return opts.indexCol !== undefined ? df.setIndex(opts.indexCol) : df;
 }
-export function readJSON(
-  text: string,
-  opts: { lines?: boolean; orient?: "records" | "columns" | "split" } = {},
-): DataFrame {
+export type JSONWriteOptions = {
+  lines?: boolean;
+  orient?: "records" | "columns" | "split";
+};
+export type JSONReadOptions = JSONWriteOptions & {
+  /** Plain integer tokens outside the safe number range. Defaults to bigint. */
+  largeIntegers?: "bigint" | "string" | "number";
+};
+
+type ParseContext = { source?: string };
+const hasSource = JSON.parse(
+  "0",
+  (_key, _value, context?: ParseContext) => context?.source === "0",
+) as boolean;
+
+function parseJSON(text: string, mode: JSONReadOptions["largeIntegers"]) {
+  if (mode === "number" || !/\d{16}/.test(text)) return JSON.parse(text);
+  const exact = (value: number, token: string) =>
+    Number.isSafeInteger(value) || /[.eE]/.test(token)
+      ? value
+      : mode === "string"
+        ? token
+        : BigInt(token);
+  if (hasSource)
+    return JSON.parse(text, (_key, value, context?: ParseContext) =>
+      typeof value === "number" ? exact(value, context!.source!) : value,
+    );
+
+  // Node 20 and older browsers lack reviver source text. Validate the input
+  // first, then replace numeric tokens with indexes into their exact values.
+  // Indexes also work with repeated keys and out-of-order numeric field names.
+  JSON.parse(text);
+  const numbers: (number | bigint | string)[] = [];
+  let quoted = false;
+  const indexed = text.replace(
+    /"|\\.|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    (token) => {
+      if (token === '"') quoted = !quoted;
+      if (quoted || token === '"') return token;
+      return String(numbers.push(exact(Number(token), token)) - 1);
+    },
+  );
+  return JSON.parse(indexed, (_key, value) =>
+    typeof value === "number" ? numbers[value] : value,
+  );
+}
+
+export function readJSON(text: string, opts: JSONReadOptions = {}): DataFrame {
+  const { largeIntegers = "bigint" } = opts;
+  if (!["bigint", "string", "number"].includes(largeIntegers))
+    throw new TypeError(
+      "Expected largeIntegers to be bigint, string or number",
+    );
   const data = opts.lines
     ? text
         .split(/\r?\n/)
         .filter((x) => x.trim())
-        .map((x) => JSON.parse(x))
-    : JSON.parse(text);
+        .map((x) => parseJSON(x, largeIntegers))
+    : parseJSON(text, largeIntegers);
   if (opts.orient === "split")
     return DataFrame.fromRows(data.data, data.columns, { index: data.index });
   if (opts.orient === "columns") {
@@ -268,14 +317,18 @@ export function readJSON(
     throw new Error("Expected JSON records");
   return new DataFrame<Row>(data);
 }
+function jsonValue(_key: string, value: unknown) {
+  return typeof value === "bigint" ? String(value) : value;
+}
+
 export function writeJSON(
   frame: DataFrame<object>,
-  opts: { lines?: boolean; orient?: "records" | "columns" | "split" } = {},
+  opts: JSONWriteOptions = {},
 ) {
   if (opts.lines)
     return frame
       .toRecords()
-      .map((r) => JSON.stringify(r) + "\n")
+      .map((r) => JSON.stringify(r, jsonValue) + "\n")
       .join("");
   return JSON.stringify(
     opts.orient === "split"
@@ -283,5 +336,6 @@ export function writeJSON(
       : opts.orient === "columns"
         ? frame.toDict()
         : frame.toRecords(),
+    jsonValue,
   );
 }

@@ -6,7 +6,11 @@ import {
   concat,
   merge,
   readCSV,
+  readJSON,
   toDatetime,
+  writeJSON,
+  type JSONReadOptions,
+  type JSONWriteOptions,
 } from "../src/index.js";
 function expect<T>(_value: T) {}
 const df = new DataFrame({ sku: ["a", "b"], units: [1, 2], price: [2, null] });
@@ -34,6 +38,15 @@ expect<Series>(concat([df.get("sku"), df.get("sku")]));
 expect<DataFrame>(concat([rows, df]));
 expect<DataFrame>(merge(df, rows, { leftOn: "sku", rightOn: "y" }));
 expect<DataFrame>(readCSV("a\n1"));
+const layout: JSONWriteOptions = { orient: "split" };
+const readOptions: JSONReadOptions = { ...layout, largeIntegers: "bigint" };
+expect<DataFrame>(readJSON(writeJSON(df, layout), readOptions));
+// @ts-expect-error The precision option accepts bigint, string, or number.
+readJSON("[]", { largeIntegers: "int64" });
+expect<DataFrame>(df.ge(1n));
+expect<Series<boolean>>(df.get("units").lt(1n));
+// @ts-expect-error Bigint scalar support is specific to comparisons.
+df.mul(1n);
 // @ts-expect-error The input has no missing column.
 df.get("missing");
 // @ts-expect-error The projection drops y.

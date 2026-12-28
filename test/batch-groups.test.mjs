@@ -82,6 +82,29 @@ test("streaming reductions match eager grouping across readers, sizes and group 
       }
 });
 
+test("mixed numeric extrema agree across batches while grouped keys stay typed", async () => {
+  const k = [1n, 1, 1n, 1];
+  const x = [9007199254740993n, 3n, 2 ** 53, -0.5];
+  const spec = { x: ["min", "max"] };
+  const expected = new DataFrame({ k, x }).groupBy("k").agg(spec);
+  assert.deepEqual(expected.index, [1n, 1]);
+  assert.deepEqual(expected.values, [
+    [2 ** 53, 9007199254740993n],
+    [-0.5, 3n],
+  ]);
+  for (const opts of [
+    {},
+    ...(sqlite ? [{ maxGroups: 1, spill: sqliteSpill() }] : []),
+  ])
+    compare(
+      await aggregateBatches([batch(k, x)], "k", spec, {
+        batchRows: 1,
+        ...opts,
+      }),
+      expected,
+    );
+});
+
 test("numeric accuracy, int64 sums and all-missing output are stable across batches", async () => {
   const m = Number.MAX_VALUE;
   for (const x of [

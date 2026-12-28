@@ -3,6 +3,7 @@ import {
   assertLength,
   clean,
   compare,
+  compareValues,
   distinct,
   duplicates,
   equal,
@@ -577,7 +578,7 @@ export class DataFrame<R extends object = Row> {
     return this.take(
       range(this.length).sort((i, j) => {
         for (let k = 0; k < cols.length; k++) {
-          const diff = compare(cols[k][i], cols[k][j], {
+          const diff = compareValues(cols[k][i], cols[k][j], {
             ascending: asc[k],
             naPosition: opts.naPosition,
           });
@@ -707,22 +708,22 @@ export class DataFrame<R extends object = Row> {
   div(other: Operand): DataFrame {
     return binaryFrame(this, other, "div");
   }
-  eq(other: Operand): DataFrame {
+  eq(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "eq");
   }
-  ne(other: Operand): DataFrame {
+  ne(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "ne");
   }
-  gt(other: Operand): DataFrame {
+  gt(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "gt");
   }
-  ge(other: Operand): DataFrame {
+  ge(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "ge");
   }
-  lt(other: Operand): DataFrame {
+  lt(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "lt");
   }
-  le(other: Operand): DataFrame {
+  le(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "le");
   }
   join(other: DataFrame<object>, opts?: JoinOptions): DataFrame {

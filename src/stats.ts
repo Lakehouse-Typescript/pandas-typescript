@@ -1,4 +1,12 @@
-import { compare, isna, notna, numeric, key, clean, integer } from "./core.js";
+import {
+  compareValues,
+  isna,
+  notna,
+  numeric,
+  key,
+  clean,
+  integer,
+} from "./core.js";
 export type Reduction =
   | "size"
   | "count"
@@ -97,7 +105,7 @@ export function reduce(
   if (op === "min" || op === "max")
     return n
       ? valid.reduce((a, b) =>
-          compare(a, b) * (op === "min" ? 1 : -1) <= 0 ? a : b,
+          compareValues(a, b) * (op === "min" ? 1 : -1) <= 0 ? a : b,
         )
       : null;
   if (op === "sum" && n && valid.every((v) => typeof v === "string"))

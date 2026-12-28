@@ -25,6 +25,8 @@ Use `column(name)` for a column name known at runtime. `get` checks names agains
 
 Use `add`, `sub`, `mul`, `div`, `eq`, `ne`, `lt`, `le`, `gt`, and `ge` with scalars or labeled data. Frames align rows and columns. A Series operand on a frame broadcasts by column name. Identical row indexes pair positionally. Different indexes use sorted union alignment with repeated labels expanded into matching pairs. Arithmetic propagates missing cells. Comparisons with missing values return false except for `ne`.
 
+Filters, sorting, ranks, minima and maxima compare `bigint` and `number` by numeric value. For example, `ids.gt(0)` selects positive SQL integer IDs, and `ids.eq(5)` matches both `5` and `5n`. Use a bigint literal such as `9007199254740993n` for an exact 64-bit threshold. Index labels, join keys and group keys keep `5` and `5n` distinct.
+
 ## Summaries and windows
 
 - `count`, `sum`, `min`, `max`, `mean`, `median`, `quantile`, `var`, `std`, `nunique`, `describe`, `corr`, and `cov` summarize columns. Variance and standard deviation default to one degree of freedom. Correlation and covariance use pairwise valid observations.
@@ -102,7 +104,15 @@ Supported reductions are `size`, `count`, `first`, `last`, `min`, `max`, `any`, 
 
 `readCSV` accepts CSV text. Use `sep`, `quote`, `header`, `names`, `usecols`, `indexCol`, `skiprows`, `nrows`, `naValues`, `keepDefaultNA`, and `dtype` to control parsing. Quoted fields support embedded line breaks and doubled quotes. Set `dtype: { id: "string" }` to preserve leading zeros. Automatic inference keeps integers beyond JavaScript's safe range as text. Explicit `bigint` converts integer strings exactly.
 
-`toCSV()` writes data columns with a header. Use `{ index: true }` to include labels. `readJSON` and `writeJSON` use records by default. Choose `orient: "columns"` for column arrays, `orient: "split"` for index, columns and matrix data, or `lines: true` for newline-delimited records. Use strings for bigint values in JSON. File and network access belong to the calling application.
+`toCSV()` writes data columns with a header. Use `{ index: true }` to include labels. `readJSON` and `writeJSON` use records by default. Choose `orient: "columns"` for column arrays, `orient: "split"` for index, columns and matrix data, or `lines: true` for newline-delimited records. File and network access belong to the calling application.
+
+`readJSON` keeps plain integers outside JavaScript’s safe range as `bigint`, including nested values and split index labels. Choose `largeIntegers: "string"` for exact decimal text or `largeIntegers: "number"` for standard `JSON.parse` rounding. Safe integers, fractions and exponents use `number`. Quoted IDs stay strings. `writeJSON` writes each `bigint` as a quoted decimal string.
+
+```js
+const orders = readJSON('[{"id":9007199254740992},{"id":9007199254740993}]');
+orders.get("id").nunique(); // 2
+writeJSON(orders); // '[{"id":"9007199254740992"},{"id":"9007199254740993"}]'
+```
 
 ## Compatibility conventions
 

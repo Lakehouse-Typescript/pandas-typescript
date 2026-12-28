@@ -3,9 +3,11 @@ import {
   buckets,
   clean,
   compare,
+  compareValues,
   duplicates,
   dtype,
   equal,
+  equalValues,
   integer,
   isna,
   key,
@@ -287,12 +289,15 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return this.valueCounts(opts);
   }
   isin(items: Iterable<unknown>) {
-    const set = new Set(Array.from(items, key));
-    return this.map((v) => set.has(key(v)));
+    const membershipKey = (v: unknown) =>
+      key(typeof v === "number" && Number.isInteger(v) ? BigInt(v) : v);
+    const set = new Set(Array.from(items, membershipKey));
+    return this.map((v) => set.has(membershipKey(v)));
   }
   between(lo: unknown, hi: unknown) {
+    if (isna(lo) || isna(hi)) return this.map(() => false);
     return this.map(
-      (v) => notna(v) && compare(v, lo) >= 0 && compare(v, hi) <= 0,
+      (v) => notna(v) && compareValues(v, lo) >= 0 && compareValues(v, hi) <= 0,
     );
   }
   private binary(
@@ -360,7 +365,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
   eq(other: unknown) {
     return this.binary(
       other,
-      (a, b) => notna(a) && notna(b) && equal(a, b),
+      (a, b) => notna(a) && notna(b) && equalValues(a, b),
       true,
     ) as Series<boolean>;
   }
@@ -370,7 +375,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
   private relation(other: unknown, fn: (c: number) => boolean) {
     return this.binary(
       other,
-      (a, b) => notna(a) && notna(b) && fn(compare(a, b)),
+      (a, b) => notna(a) && notna(b) && fn(compareValues(a, b)),
       true,
     ) as Series<boolean>;
   }
@@ -498,7 +503,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
   sortValues(opts: SortOptions = {}) {
     return this.take(
       range(this.length).sort((a, b) =>
-        compare(this.values[a], this.values[b], opts),
+        compareValues(this.values[a], this.values[b], opts),
       ),
     );
   }
@@ -521,12 +526,15 @@ export class Series<T = unknown> implements Iterable<T | null> {
   rank(opts: RankOptions = {}) {
     const pos = range(this.length)
       .filter((i) => notna(this.values[i]))
-      .sort((i, j) => compare(this.values[i], this.values[j], opts));
+      .sort((i, j) => compareValues(this.values[i], this.values[j], opts));
     const ranks = Array<number | null>(this.length).fill(null);
     let dense = 0;
     for (let i = 0; i < pos.length;) {
       let j = i + 1;
-      while (j < pos.length && equal(this.values[pos[i]], this.values[pos[j]]))
+      while (
+        j < pos.length &&
+        equalValues(this.values[pos[i]], this.values[pos[j]])
+      )
         j++;
       dense++;
       for (let k = i; k < j; k++)

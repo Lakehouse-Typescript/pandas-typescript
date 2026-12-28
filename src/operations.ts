@@ -16,7 +16,7 @@ export type BinaryOp =
   "add" | "sub" | "mul" | "div" | "eq" | "ne" | "gt" | "ge" | "lt" | "le";
 export function binaryFrame(
   left: DataFrame<object>,
-  right: Operand,
+  right: Operand | bigint,
   op: BinaryOp,
 ): DataFrame {
   if (!(right instanceof DataFrame) && !(right instanceof Series))

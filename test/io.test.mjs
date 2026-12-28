@@ -187,3 +187,120 @@ test("typed CSV preserves false values and validates impossible dates", () => {
   assert.throws(() => new DataFrame({ x: 42 }), /array or Series/);
   assert.throws(() => new DataFrame([42]), /row records/);
 });
+
+test("JSON keeps adjacent order IDs separate through grouping and joins", () => {
+  const orders = readJSON(
+    '[{"id":9007199254740992,"qty":3},{"id":9007199254740993,"qty":4},{"id":9007199254740992,"qty":2}]',
+  );
+  assert.deepEqual(
+    orders.groupBy("id", { asIndex: false }).agg({ qty: "sum" }).values,
+    [
+      [9007199254740992n, 5],
+      [9007199254740993n, 4],
+    ],
+  );
+  const names = new DataFrame({
+    id: [9007199254740992n, 9007199254740993n],
+    customer: ["Lin", "Sam"],
+  });
+  assert.deepEqual(
+    orders.merge(names, { on: "id", validate: "m:1" }).get("customer").values,
+    ["Lin", "Sam", "Lin"],
+  );
+});
+
+test("JSON integer modes apply to nested data and preserve ordinary JSON values", () => {
+  const huge = "9".repeat(400);
+  const source = String.raw`[{
+    "2":-9007199254740993,"1":9007199254740993,
+    "id":9007199254740992,"id":18446744073709551615,
+    "data":[
+      9007199254740991,-9007199254740991,9007199254740992,-9007199254740992,
+      "${huge}",${huge},
+      {"text":"\\\"9007199254740993\\","value":-0,
+       "ratio":9007199254740993.5,"scale":9007199254740993e0,
+       "large":1e400,"small":1e-18,"flag":true,"empty":null}
+    ]
+  }]`;
+  const native = JSON.parse(source)[0];
+  for (const mode of ["bigint", "string", "number"]) {
+    const convert = (text) =>
+      mode === "bigint"
+        ? BigInt(text)
+        : mode === "string"
+          ? text
+          : Number(text);
+    const row = readJSON(source, { largeIntegers: mode }).row(0);
+    assert.deepEqual(row, {
+      1: convert("9007199254740993"),
+      2: convert("-9007199254740993"),
+      id: convert("18446744073709551615"),
+      data: [
+        9007199254740991,
+        -9007199254740991,
+        convert("9007199254740992"),
+        convert("-9007199254740992"),
+        huge,
+        convert(huge),
+        native.data.at(-1),
+      ],
+    });
+  }
+  const escaped = String.raw`[{"id":"\u0039007199254740993","__proto__":9007199254740993,"9007199254740993":1}]`;
+  assert.deepEqual(readJSON(escaped).values, [
+    ["9007199254740993", 9007199254740993n, 1],
+  ]);
+});
+
+test("JSON reads wide integers across layouts and writes bigint as decimal text", () => {
+  const a = "9007199254740993",
+    b = "-9223372036854775808";
+  for (const [options, source] of [
+    [{}, `[{"id":${a}},{"id":${b}}]`],
+    [{ lines: true }, `{"id":${a}}\r\n\n{"id":${b}}\n`],
+    [{ orient: "columns" }, `{"id":[${a},${b}]}`],
+    [
+      { orient: "split" },
+      `{"index":[${b},${a}],"columns":["id"],"data":[[${a}],[${b}]]}`,
+    ],
+  ]) {
+    const df = readJSON(source, options);
+    assert.deepEqual(df.values, [[BigInt(a)], [BigInt(b)]]);
+    if (options.orient === "split")
+      assert.deepEqual(df.index, [BigInt(b), BigInt(a)]);
+    const wire = writeJSON(df, options);
+    const restored = readJSON(wire, options);
+    assert.deepEqual(restored.values, [[a], [b]]);
+    assert.ok(
+      restored.equals(
+        readJSON(source, { ...options, largeIntegers: "string" }),
+      ),
+    );
+    if (options.orient === "split") assert.deepEqual(restored.index, [b, a]);
+  }
+  const nested = new DataFrame([{ details: { list: [5n, null, -1n] } }]);
+  assert.deepEqual(JSON.parse(writeJSON(nested)), [
+    { details: { list: ["5", null, "-1"] } },
+  ]);
+});
+
+test("wide integer parsing preserves JSON syntax errors", () => {
+  assert.throws(
+    () => readJSON("[]", { largeIntegers: "int64" }),
+    /largeIntegers/,
+  );
+  for (const input of [
+    '[{"id":09007199254740993}]',
+    '[{"id":9007199254740993.}]',
+    '[{"id":9007199254740993e+}]',
+    '[{"id":9007199254740993,}]',
+    '[{"id":9007199254740993 7}]',
+    '[{9007199254740993:"key"}]',
+    '[{"id":9007199254740993,"text":"bad\\q"}]',
+  ])
+    assert.throws(() => readJSON(input), SyntaxError);
+  assert.throws(
+    () => readJSON('{"id":9007199254740993}\n{"id":00}', { lines: true }),
+    SyntaxError,
+  );
+});

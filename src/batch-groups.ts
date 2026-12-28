@@ -2,6 +2,7 @@ import { fromBatches, type ArrowBatch, type ParquetBatch } from "./batches.js";
 import {
   clean,
   compare,
+  compareValues,
   distinct,
   integer,
   isna,
@@ -100,8 +101,8 @@ function update(cell: Cell, op: BatchReduction, value: unknown) {
       if (
         n === 1 ||
         op === "last" ||
-        (op === "min" && compare(value, cell.value) < 0) ||
-        (op === "max" && compare(value, cell.value) > 0)
+        (op === "min" && compareValues(value, cell.value) < 0) ||
+        (op === "max" && compareValues(value, cell.value) > 0)
       )
         cell.value = scalar(value);
       return;

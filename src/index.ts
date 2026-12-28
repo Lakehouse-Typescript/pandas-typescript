@@ -62,6 +62,8 @@ export {
   writeJSON,
   type CSVReadOptions,
   type CSVWriteOptions,
+  type JSONReadOptions,
+  type JSONWriteOptions,
 } from "./io.js";
 export {
   toNumeric,
