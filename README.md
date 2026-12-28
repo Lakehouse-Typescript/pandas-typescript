@@ -2,7 +2,7 @@
 
 Join tables, group rows and compute statistics with labeled `Series` and `DataFrame` objects in TypeScript or JavaScript. The library runs on standard arrays, dates and iterables.
 
-Node.js 20+ · [Features](FEATURES.md) · [Apache 2.0](LICENSE)
+Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
