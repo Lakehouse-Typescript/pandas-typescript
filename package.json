@@ -31,12 +31,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
   },
   "files": [
     "dist",
     "README.md",
     "FEATURES.md",
+    "GUIDE.md",
     "LICENSE",
     "examples"
   ],
@@ -44,15 +49,18 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.types.json",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:batches": "npm run build && node scripts/batches.mjs",
     "test:parity": "npm run build && node reference/compare.mjs",
     "test:package": "node scripts/package.mjs",
     "demo": "npm run build && node examples/sales.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
+    "bench:groups": "npm run build && node --max-old-space-size=36 --max-semi-space-size=4 scripts/bench-groups.mjs",
     "format": "prettier --write src test examples reference/*.mjs scripts package.json tsconfig*.json README.md FEATURES.md",
     "prepack": "npm run build"
   },
   "devDependencies": {
-    "typescript": ">=5.7",
-    "prettier": ">=3"
+    "@types/node": ">=22.15.0",
+    "prettier": ">=3",
+    "typescript": ">=5.7"
   }
 }

@@ -1,5 +1,7 @@
 import {
   DataFrame,
+  aggregateBatches,
+  groupByBatches,
   Series,
   concat,
   merge,
@@ -44,3 +46,19 @@ expect<string | null>(df.groupby("sku").getGroup("a").get("sku").iat(0));
 expect<number[][]>(df.toMatrix(["price"], { naValue: NaN }));
 // @ts-expect-error Imputation placeholders must be numeric.
 df.toMatrix(["price"], { naValue: "missing" });
+const batches = [{ rowCount: 1, columns: { id: ["x"], count: [3] } }];
+expect<Promise<DataFrame>>(
+  aggregateBatches(batches, "id", { count: ["mean", "sum"] }),
+);
+expect<AsyncGenerator<DataFrame>>(
+  groupByBatches(
+    batches,
+    ["id"],
+    {
+      total: { column: "count", agg: "sum" },
+    },
+    { maxGroups: 3, sort: false },
+  ),
+);
+// @ts-expect-error A full-group callback would require retaining the source rows.
+groupByBatches(batches, "id", { count: (series: Series) => series.mean() });

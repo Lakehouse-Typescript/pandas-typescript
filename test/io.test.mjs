@@ -124,6 +124,35 @@ test("special column names stay ordinary data", () => {
   assert.equal(d.toCSV(), "__proto__,constructor,toString,0\n1,2,3,4\n");
   assert.ok(d.equals(d.rename({})));
 });
+test("CSV projection preserves record counts, trailing fields and lazy limits", () => {
+  const input = 'x,y,z\r1,"two\nlines",\r\n\r3\n4,"bad';
+  const options = { nrows: 3, skipBlankLines: false, keepDefaultNA: false };
+  const data = readCSV(input, { ...options, usecols: ["z", "x"] });
+  assert.deepEqual(data.values, [
+    ["", "1"],
+    [null, ""],
+    [null, "3"],
+  ]);
+  assert.deepEqual(readCSV(input, { ...options, usecols: [] }).shape, [3, 0]);
+  assert.throws(() => readCSV(input, { usecols: ["x"] }), /Unterminated/);
+  assert.deepEqual(readCSV("x,y\n1,", { keepDefaultNA: false }).values, [
+    [1, ""],
+  ]);
+  assert.deepEqual(readCSV('x\nabc"def\n"a""b""c"').values, [
+    ['abc"def'],
+    ['a"b"c'],
+  ]);
+});
+test("numeric CSV inference keeps original spellings when a later field changes the type", () => {
+  const frame = readCSV(
+    "a,b,c,d\n001,-0,TRUE,.25\n+2, 2.5 ,NA,2e-3\n9007199254740993,4e1,1,0x10",
+  );
+  assert.deepEqual(frame.values, [
+    ["001", -0, "TRUE", ".25"],
+    ["+2", 2.5, null, "2e-3"],
+    ["9007199254740993", 40, "1", "0x10"],
+  ]);
+});
 test("round-trip records, split, columns and newline JSON", () => {
   const d = new DataFrame([
     { x: 1, y: "line\n1" },

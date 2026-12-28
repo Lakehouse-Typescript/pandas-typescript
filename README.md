@@ -53,6 +53,10 @@ West,2,4,23
 
 Run `npm pack` in the checkout to create a portable package. In another project, run `npm install /path/to/pandas-typescript-0.1.0.tgz` and import the package by name.
 
+## Group larger datasets
+
+[Stream Arrow and Parquet batches](FEATURES.md#group-a-stream) with `groupByBatches`. Choose a group limit and a page size, then use the optional SQLite adapter on Node.js to keep larger results on disk.
+
 ## Explore the results
 
 East sold six units for a total of 42. West sold four for 23. The `m:1` check verifies that each SKU maps to a single price.

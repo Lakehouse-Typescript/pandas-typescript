@@ -80,3 +80,17 @@ export {
   type DummyOptions,
 } from "./categories.js";
 export { Resampler, type Frequency, type ResampleOptions } from "./resample.js";
+export {
+  fromBatches,
+  type ArrowBatch,
+  type ParquetBatch,
+  type BatchOptions,
+} from "./batches.js";
+export {
+  groupByBatches,
+  aggregateBatches,
+  type BatchAggregations,
+  type BatchReduction,
+  type BatchGroupOptions,
+  type GroupSpill,
+} from "./batch-groups.js";

@@ -76,50 +76,51 @@ export function writeCSV(frame: DataFrame<object>, opts: CSVWriteOptions = {}) {
 }
 function* records(input: string, opts: CSVReadOptions) {
   const { sep, quote } = dialect(opts);
-  let fields: string[] = [],
-    field = "",
-    quoted = false,
-    closed = false,
-    started = false;
-  for (let i = input.charCodeAt(0) === 0xfeff ? 1 : 0; i < input.length; i++) {
-    const ch = input[i];
-    if (quoted) {
-      if (ch !== quote) field += ch;
-      else if (input[i + 1] === quote) {
-        field += quote;
-        i++;
+  const separator = sep.charCodeAt(0);
+  let i = input.charCodeAt(0) === 0xfeff ? 1 : 0;
+  while (i < input.length) {
+    const line = i;
+    const fields: string[] = [];
+    while (true) {
+      if (input[i] === quote) {
+        let start = ++i;
+        let value = "";
+        while (true) {
+          const end = input.indexOf(quote, start);
+          if (end === -1) throw new Error("Unterminated quoted field");
+          i = end + 1;
+          if (input[i] !== quote) {
+            fields.push(value + input.slice(start, end));
+            break;
+          }
+          value += input.slice(start, i);
+          start = ++i;
+        }
+        if (
+          i < input.length &&
+          input[i] !== sep &&
+          input[i] !== "\r" &&
+          input[i] !== "\n"
+        )
+          throw new Error(
+            "Unexpected character after closing quote at offset " + i,
+          );
       } else {
-        quoted = false;
-        closed = true;
+        const start = i;
+        while (i < input.length) {
+          const ch = input.charCodeAt(i);
+          if (ch === separator || ch === 13 || ch === 10) break;
+          i++;
+        }
+        fields.push(input.slice(start, i));
       }
-      continue;
+      if (input[i] !== sep) break;
+      i++;
     }
-    if (ch === sep) {
-      fields.push(field);
-      field = "";
-      closed = false;
-      started = true;
-    } else if (ch === "\r" || ch === "\n") {
-      if (ch === "\r" && input[i + 1] === "\n") i++;
-      if (started || opts.skipBlankLines === false) yield [...fields, field];
-      fields = [];
-      field = "";
-      closed = false;
-      started = false;
-    } else if (closed)
-      throw new Error(
-        "Unexpected character after closing quote at offset " + i,
-      );
-    else if (ch === quote && !field.length) {
-      quoted = true;
-      started = true;
-    } else {
-      field += ch;
-      started = true;
-    }
+    if (i !== line || opts.skipBlankLines === false) yield fields;
+    if (input[i] === "\r" && input[i + 1] === "\n") i++;
+    i++;
   }
-  if (quoted) throw new Error("Unterminated quoted field");
-  if (started) yield [...fields, field];
 }
 const defaultNA = [
   "",
@@ -143,20 +144,31 @@ const defaultNA = [
   "1.#QNAN",
 ];
 function infer(values: (string | null)[]): unknown[] {
-  const defined = values.filter((v) => v !== null);
-  if (!defined.length) return values;
-  if (defined.every((x) => /^(true|false)$/i.test(x)))
+  const first = values.find((v) => v !== null);
+  if (first === undefined) return values;
+  if (/^(true|false)$/i.test(first)) {
+    if (!values.every((v) => v === null || /^(true|false)$/i.test(v)))
+      return values;
     return values.map((v) => (v === null ? null : v.toLowerCase() === "true"));
-  if (
-    defined.every(
-      (x) =>
-        /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim()) &&
-        Number.isFinite(+x) &&
-        (!/^[+-]?\d+$/.test(x.trim()) || Number.isSafeInteger(+x)),
+  }
+  const numbers = new Array<number | null>(values.length);
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    if (value === null) {
+      numbers[i] = null;
+      continue;
+    }
+    const text = value.trim();
+    const number = Number(text);
+    if (
+      !Number.isFinite(number) ||
+      !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ||
+      (!Number.isSafeInteger(number) && /^[+-]?\d+$/.test(text))
     )
-  )
-    return values.map((v) => (v === null ? null : Number(v)));
-  return values;
+      return values;
+    numbers[i] = number;
+  }
+  return numbers;
 }
 export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
   const na = new Set([
@@ -167,7 +179,9 @@ export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
   let skip = integer(opts.skiprows ?? 0, 0),
     columns = opts.names ? [...opts.names] : undefined;
   let header = opts.header ?? !columns;
-  const rows: string[][] = [];
+  let count = 0;
+  const wanted = opts.usecols && new Set(opts.usecols);
+  let data: ((string | null)[] | undefined)[] | undefined;
   for (const row of records(text, opts)) {
     if (skip-- > 0) continue;
     if (header) {
@@ -177,11 +191,19 @@ export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
       continue;
     }
     columns ??= range(row.length).map(String);
-    if (rows.length === limit) break;
+    if (count === limit) break;
     if (row.length > columns.length)
-      throw new Error("Too many fields at record " + (rows.length + 1));
-    rows.push(row);
-    if (rows.length === limit) break;
+      throw new Error("Too many fields at record " + (count + 1));
+    // Retain only projected columns. Each record can be released immediately.
+    data ??= columns.map((c) => (!wanted || wanted.has(c) ? [] : undefined));
+    for (let j = 0; j < data.length; j++) {
+      const column = data[j];
+      if (!column) continue;
+      const value = row[j];
+      column.push(value === undefined || na.has(value) ? null : value);
+    }
+    count++;
+    if (count === limit) break;
   }
   const all = distinct(columns ?? []);
   const selected = opts.usecols ?? all;
@@ -189,9 +211,7 @@ export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
   const entries = selected.map((c, i) => {
     const j = positions ? positions.get(c) : i;
     if (j === undefined) throw new Error("Unknown column: " + c);
-    const values = rows.map((row) =>
-      row[j] === undefined || na.has(row[j]) ? null : row[j],
-    );
+    const values = data?.[j] ?? [];
     const type =
       opts.dtype && Object.hasOwn(opts.dtype, c) ? opts.dtype[c] : undefined;
     if (type === "boolean")
@@ -215,7 +235,7 @@ export function readCSV(text: string, opts: CSVReadOptions = {}): DataFrame {
   });
   const df = new DataFrame<Row>(Object.fromEntries(entries), {
     columns: selected,
-    index: range(rows.length),
+    index: selected.length ? undefined : range(count),
   });
   return opts.indexCol !== undefined ? df.setIndex(opts.indexCol) : df;
 }

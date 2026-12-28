@@ -118,6 +118,8 @@ The 01:30 bin falls halfway between two observed means. Calling `interpolate()` 
 | `npm run typecheck`    | Strict source compilation and typed consumer examples                                |
 | `npm run test:package` | Pack, install offline in a temporary project, check declarations and run the example |
 | `npm run bench`        | Construct and analyze 100,000 rows with result assertions                            |
+| `npm run bench:groups` | Stream one million rows over 250,000 keys with 128 active groups and verify every result |
+| `npm run test:batches` | Read Arrow IPC and Parquet data and group shared keys across both sources |
 | `npm run test:parity`  | Compare seeded datasets with a local Python pandas installation                      |
 
 The optional comparison suite uses pandas 3.1.2 as its reference. Set `PYTHON` to a Python executable that has pandas installed. Set `CASES` to choose the number of generated datasets.

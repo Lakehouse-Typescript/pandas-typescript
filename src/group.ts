@@ -25,6 +25,32 @@ export type Aggregations = Record<
   string,
   Aggregate | readonly Aggregate[] | { column: string; agg: Aggregate }
 >;
+export function aggregationPlan(
+  spec: Aggregations | Reduction,
+  by: string[],
+  columns: readonly string[],
+) {
+  const plan: { out: string; col: string; op: Aggregate }[] = [];
+  const entries =
+    typeof spec === "string"
+      ? columns.filter((c) => !by.includes(c)).map((c) => [c, spec] as const)
+      : Object.entries(spec);
+  for (const [name, item] of entries) {
+    if (typeof item === "object" && "column" in item)
+      plan.push({ out: name, col: item.column, op: item.agg });
+    else if (typeof item === "object")
+      item.forEach((op, i) =>
+        plan.push({
+          out: name + "_" + (typeof op === "string" ? op : op.name || i),
+          col: name,
+          op,
+        }),
+      );
+    else plan.push({ out: name, col: name, op: item });
+  }
+  return plan;
+}
+
 export class GroupBy<R extends object = Row> {
   private readonly frame: DataFrame<R>;
   private readonly by: string[];
@@ -89,26 +115,7 @@ export class GroupBy<R extends object = Row> {
       : reduce(values, op);
   }
   agg(spec: Aggregations | Reduction) {
-    const plan: { out: string; col: string; op: Aggregate }[] = [];
-    const entries =
-      typeof spec === "string"
-        ? this.frame.columns
-            .filter((c) => !this.by.includes(c))
-            .map((c) => [c, spec] as const)
-        : Object.entries(spec);
-    for (const [name, item] of entries) {
-      if (typeof item === "object" && "column" in item)
-        plan.push({ out: name, col: item.column, op: item.agg });
-      else if (typeof item === "object")
-        item.forEach((op, i) =>
-          plan.push({
-            out: name + "_" + (typeof op === "string" ? op : op.name || i),
-            col: name,
-            op,
-          }),
-        );
-      else plan.push({ out: name, col: name, op: item });
-    }
+    const plan = aggregationPlan(spec, this.by, this.frame.columns);
     for (const p of plan) this.frame.raw(p.col);
     return this.output(
       plan.map((p) => p.out),

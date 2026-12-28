@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   DataFrame,
+  aggregateBatches,
   Series,
   concat,
   factorize,
@@ -66,7 +67,7 @@ function compare(a, b, path) {
 }
 let count = 0;
 const errors = new Map();
-cases.forEach(({ data, right }, i) => {
+for (const [i, { data, right }] of cases.entries()) {
   const df = new DataFrame(data),
     r = new DataFrame(right),
     s = df.get("x"),
@@ -205,6 +206,15 @@ cases.forEach(({ data, right }, i) => {
         "multi" + suffix,
         df.groupBy(["k", "y"], { dropna, sort }).sum().resetIndex(),
       );
+      check(
+        "multi" + suffix,
+        await aggregateBatches(
+          [{ rowCount: data.k.length, columns: data }],
+          ["k", "y"],
+          { x: "sum" },
+          { dropna, sort, batchRows: 3, asIndex: false },
+        ),
+      );
     }
   for (const how of [
     "inner",
@@ -235,7 +245,7 @@ cases.forEach(({ data, right }, i) => {
     }),
   );
   assert.deepEqual([...checked].sort(), Object.keys(results[i]).sort());
-});
+}
 console.log(
   `pandas ${version}: ${count} comparisons across ${cases.length} datasets, ${errors.size} operations with differences`,
 );

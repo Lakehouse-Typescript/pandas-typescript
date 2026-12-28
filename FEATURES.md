@@ -58,6 +58,46 @@ Each aggregation has a flat output name, such as `units_sum` or `typical`. A cal
 | `transpose`, `T`, `explode`           | Swap axes using stringified row labels, or expand an array-valued column into rows.                                                                                                                                        |
 | `factorize`, `getDummies`, `crosstab` | Produce category codes and uniques, boolean indicators, and frequency tables with optional normalization.                                                                                                                  |
 
+## Arrow and Parquet batches
+
+Use `fromBatches` with Arrow record batches or Parquet column batches. Each frame owns its column arrays, keeps nulls and bigint IDs, and continues the row index across batches. The iterator reads one input batch at a time. Set `batchRows` on both the reader and the frame iterator to control memory use. The default frame limit is 8192 rows.
+
+```js
+import { fromBatches } from "pandas-typescript";
+import { streamParquetBatches } from "parquet-typescript";
+
+const batches = streamParquetBatches(bytes, { columns: ["id", "city"], batchRows: 4096 });
+for await (const frame of fromBatches(batches, { batchRows: 1024 })) {
+  console.log(frame.get("city").valueCounts());
+}
+```
+
+Pass `table.batches` for Arrow. Use `columns` to select or reorder fields and `signal` to check cancellation between frames. Breaking the loop closes the source iterator. Run `npm run test:batches` with built Arrow and Parquet sibling checkouts to verify both formats.
+
+### Group a stream
+
+`groupByBatches` reads the grouping keys and aggregate inputs once. Each key can reappear in any later batch. After the last input batch, the iterator yields each completed group once, in pages of up to `batchRows` rows.
+
+```ts
+import { groupByBatches } from "pandas-typescript";
+import { sqliteSpill } from "pandas-typescript/node";
+
+for await (const page of groupByBatches(
+  batches,
+  "city",
+  { rows: { column: "id", agg: "size" }, latest: { column: "id", agg: "last" } },
+  { batchRows: 1024, maxGroups: 4096, spill: sqliteSpill(), asIndex: false },
+)) {
+  console.log(page.values);
+}
+```
+
+The default cache holds 65,536 groups. Choose `maxGroups` based on the number of reductions and the size of your keys and values. Memory includes the reader's current batch, projected frame, active groups and output page. The in-memory path raises a `RangeError` on overflow. On Node.js 22.13+, 23.5+ or 24+, `sqliteSpill(directory?)` opens a private scratch database on the first overflow. Space on disk grows with the number and size of groups. Completion, cancellation, errors and early loop exit release the scratch files. The main entry point also works in browsers.
+
+Use `await aggregateBatches(batches, by, spec, options)` to collect the final result as one DataFrame when it fits in memory. Both APIs take the usual `sort`, `dropna`, `asIndex` and named aggregation options. A single column accepts a list of operations such as `{ units: ["sum", "mean"] }`. Use `signal` to cancel.
+
+Supported reductions are `size`, `count`, `first`, `last`, `min`, `max`, `any`, `all`, `sum`, `mean`, sample `std` and sample `var`. Group keys and retained values are scalars. Numeric reductions accept numbers and booleans. Summing bigint values keeps exact integer precision. Use eager grouping for string concatenation, exact medians, distinct counts and custom callbacks.
+
 ## Text interchange
 
 `readCSV` accepts CSV text. Use `sep`, `quote`, `header`, `names`, `usecols`, `indexCol`, `skiprows`, `nrows`, `naValues`, `keepDefaultNA`, and `dtype` to control parsing. Quoted fields support embedded line breaks and doubled quotes. Set `dtype: { id: "string" }` to preserve leading zeros. Automatic inference keeps integers beyond JavaScript's safe range as text. Explicit `bigint` converts integer strings exactly.
