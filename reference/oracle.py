@@ -71,6 +71,23 @@ def check(case):
             )
     lhs = df.set_index("k")
     rhs = right.set_index("k")
+    events = df.assign(time=np.arange(len(df)) // 2).astype({"k": "string"})
+    changes = right.assign(time=np.arange(len(right)) // 3 * 2).astype({"k": "string"})
+    for direction in ["backward", "forward", "nearest"]:
+        for exact in [False, True]:
+            for tolerance in [None, 1]:
+                save(
+                    f"asof{direction}{int(exact)}{tolerance or 'any'}",
+                    pd.merge_asof(
+                        events,
+                        changes,
+                        on="time",
+                        by="k",
+                        direction=direction,
+                        allow_exact_matches=exact,
+                        tolerance=tolerance,
+                    ),
+                )
     for how in ["inner", "left", "right", "outer"]:
         save("indexJoin" + how, lhs.join(rhs, how=how, rsuffix="_r"))
     save("frameAdd", lhs + rhs)

@@ -120,6 +120,26 @@ for (const [i, { data, right }] of cases.entries()) {
       );
   const lhs = df.setIndex("k"),
     rhs = r.setIndex("k");
+  const events = df.assign({ time: data.k.map((_, j) => Math.floor(j / 2)) });
+  const changes = r.assign({
+    time: right.k.map((_, j) => Math.floor(j / 3) * 2),
+  });
+  for (const direction of ["backward", "forward", "nearest"]) {
+    for (const allowExactMatches of [false, true]) {
+      for (const tolerance of [undefined, 1]) {
+        check(
+          "asof" + direction + Number(allowExactMatches) + (tolerance ?? "any"),
+          events.mergeAsOf(changes, {
+            on: "time",
+            by: "k",
+            direction,
+            allowExactMatches,
+            tolerance,
+          }),
+        );
+      }
+    }
+  }
   for (const how of ["inner", "left", "right", "outer"])
     check("indexJoin" + how, lhs.join(rhs, { how, rsuffix: "_r" }));
   check("frameAdd", lhs.add(rhs));

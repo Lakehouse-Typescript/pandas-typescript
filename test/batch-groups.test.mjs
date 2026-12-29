@@ -137,10 +137,67 @@ test("numeric accuracy, int64 sums and all-missing output are stable across batc
   );
   assert.deepEqual(result.index, [3n, id]);
   assert.deepEqual(result.values, [[1n], [id + 4n]]);
-  await assert.rejects(
-    aggregateBatches([batch([1, 1], [2n, 3])], "k", { x: "sum" }),
-    /numeric type/,
-  );
+  const mixed = await aggregateBatches([batch([1, 1], [2n, 3])], "k", {
+    x: ["sum", "prod"],
+  });
+  assert.deepEqual(mixed.values, [[5n, 6n]]);
+});
+
+test("late bigint promotion keeps integer prefixes across eviction and cancellation", async () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const rows = [
+    [1, max],
+    [1n, 2n],
+    [1, 2],
+    [1n, -3],
+    [1, 4],
+    [1n, null],
+    [1, -max],
+    [1n, 5],
+    [1, -4n],
+    [2, null],
+    [3, 1.5],
+    [3, 2],
+  ];
+  const frames = rows.map(([k, x]) => batch([k], [x]));
+  const expected = new DataFrame(rows.map(([k, x]) => ({ k, x })))
+    .groupBy("k", { sort: false })
+    .agg({ x: ["sum", "prod"] });
+  assert.deepEqual(expected.index, [1, 1n, 2, 3]);
+  assert.deepEqual(expected.values, [
+    [2n, 32n * BigInt(max) ** 2n],
+    [4n, -30n],
+    [0, 1],
+    [3.5, 3],
+  ]);
+  for (const opts of [
+    {},
+    ...(sqlite ? [{ maxGroups: 1, spill: sqliteSpill() }] : []),
+  ]) {
+    const options = { ...opts, batchRows: 1, sort: false };
+    compare(
+      await aggregateBatches(frames, "k", { x: ["sum", "prod"] }, options),
+      expected,
+    );
+    for (const invalid of [0.25, max + 1, Infinity, true]) {
+      for (const op of ["sum", "prod"]) {
+        for (const [a, b] of [
+          [1n, invalid],
+          [invalid, 1n],
+        ]) {
+          await assert.rejects(
+            aggregateBatches(
+              [batch([1, 2, 1], [a, 4, b])],
+              "k",
+              { x: op },
+              options,
+            ),
+            /safe integer/,
+          );
+        }
+      }
+    }
+  }
 });
 
 test("paged output has continuous row indices and keeps the schema on empty input", async () => {

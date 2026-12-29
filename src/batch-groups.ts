@@ -16,10 +16,11 @@ import {
 import { DataFrame } from "./frame.js";
 import { aggregationPlan, type GroupOptions } from "./group.js";
 import { concat } from "./merge.js";
-import { powerOfTwo } from "./stats.js";
+import { combineIntegers, exactInteger, powerOfTwo } from "./stats.js";
 
 const reductions = [
   "sum",
+  "prod",
   "count",
   "size",
   "mean",
@@ -46,6 +47,8 @@ type Cell = {
   count: number;
   value?: Scalar;
   total?: number;
+  // An overflowing integer prefix, or null if a prior input rules out promotion.
+  exact?: bigint | null;
   correction?: number;
   scale?: number;
   center?: number;
@@ -73,6 +76,27 @@ function scalar(value: unknown): Scalar {
   if (Array.isArray(v))
     throw new TypeError("Batch groups require scalar keys and values");
   return v instanceof Date ? new Date(+v) : (v as Scalar);
+}
+
+// A later batch may introduce the first bigint. Save an exact prefix just
+// before number arithmetic would round it, even if the group spills to disk.
+function updateInteger(cell: Cell, op: "sum" | "prod", value: unknown) {
+  const total = cell.total ?? (op === "sum" ? 0 : 1);
+  if (typeof value === "bigint" || typeof cell.value === "bigint") {
+    const prior = cell.value ?? (cell.exact === undefined ? total : cell.exact);
+    cell.value = combineIntegers(op, exactInteger(prior), value);
+    cell.exact = undefined;
+    return true;
+  }
+  if (cell.exact === null) return false;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    cell.exact = null;
+    return false;
+  }
+  const next = op === "sum" ? total + value : total * value;
+  if (cell.exact !== undefined || !Number.isSafeInteger(next))
+    cell.exact = combineIntegers(op, cell.exact ?? BigInt(total), value);
+  return false;
 }
 
 // Update the same accumulator in input order even after a spill. Combining
@@ -107,15 +131,12 @@ function update(cell: Cell, op: BatchReduction, value: unknown) {
         cell.value = scalar(value);
       return;
   }
-  if (op === "sum" && typeof value === "bigint") {
-    if (cell.total !== undefined)
-      throw new TypeError("Use one numeric type for each sum");
-    cell.value = ((cell.value as bigint) ?? 0n) + value;
+  if ((op === "sum" || op === "prod") && updateInteger(cell, op, value)) return;
+  let x = numeric(value);
+  if (op === "prod") {
+    cell.total = (cell.total ?? 1) * x;
     return;
   }
-  if (typeof cell.value === "bigint")
-    throw new TypeError("Use one numeric type for each sum");
-  let x = numeric(value);
   if (op === "sum" || op === "mean") {
     let total = cell.total ?? 0;
     // Keep summing in smaller units if finite observations overflow the
@@ -170,6 +191,7 @@ function result(cell: Cell, op: BatchReduction): Scalar {
   if (op === "size" || op === "count") return cell.count;
   if (op === "any") return cell.value ?? false;
   if (op === "all") return cell.value ?? true;
+  if (op === "prod") return cell.value ?? clean(cell.total ?? 1);
   if (op === "sum" || op === "mean") {
     const total = (cell.total ?? 0) + (cell.correction ?? 0);
     if (op === "sum") return cell.value ?? clean(total);

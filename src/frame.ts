@@ -35,6 +35,7 @@ import {
 } from "./operations.js";
 import { GroupBy, type GroupOptions } from "./group.js";
 import { merge, type MergeOptions } from "./merge.js";
+import { mergeAsOf, type MergeAsOfOptions } from "./asof.js";
 import {
   melt,
   pivot,
@@ -793,6 +794,9 @@ export class DataFrame<R extends object = Row> {
   }
   merge(other: DataFrame<object>, options?: MergeOptions): DataFrame {
     return merge(this, other, options);
+  }
+  mergeAsOf(other: DataFrame<object>, options: MergeAsOfOptions): DataFrame {
+    return mergeAsOf(this, other, options);
   }
   melt(options?: MeltOptions): DataFrame {
     return melt(this, options);

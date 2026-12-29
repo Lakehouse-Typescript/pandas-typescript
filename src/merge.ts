@@ -31,6 +31,29 @@ export type MergeOptions = {
     | "m:1"
     | "m:m";
 };
+export function mergeColumns(
+  left: DataFrame<object>,
+  right: DataFrame<object>,
+  shared: readonly string[],
+  suffixes: readonly [string, string] = ["_x", "_y"],
+) {
+  if (
+    !Array.isArray(suffixes) ||
+    suffixes.length !== 2 ||
+    typeof suffixes[0] !== "string" ||
+    typeof suffixes[1] !== "string"
+  )
+    throw new TypeError("Expected two column suffixes");
+  const [sx, sy] = suffixes;
+  const rc = right.columns.filter((c) => !shared.includes(c));
+  const overlap = new Set(left.columns.filter((c) => rc.includes(c)));
+  const columns = [
+    ...left.columns.map((c) => (overlap.has(c) ? c + sx : c)),
+    ...rc.map((c) => (overlap.has(c) ? c + sy : c)),
+  ];
+  distinct(columns);
+  return { columns, rc };
+}
 export function merge(
   left: DataFrame<object>,
   right: DataFrame<object>,
@@ -71,17 +94,12 @@ export function merge(
   if (a.length !== b.length || (!cross && !a.length))
     throw new Error("Expected matching join keys");
   const shared = a.filter((c, i) => b[i] === c);
-  const overlap = common.filter((c) => !shared.includes(c));
-  const [sx, sy] = opts.suffixes ?? ["_x", "_y"];
-  const rc = right.columns.filter((c) => !shared.includes(c));
-  const columns = [
-    ...left.columns.map((c) => (overlap.includes(c) ? c + sx : c)),
-    ...rc.map((c) => (overlap.includes(c) ? c + sy : c)),
-  ];
+  const { columns, rc } = mergeColumns(left, right, shared, opts.suffixes);
   const indicator = opts.indicator;
-  if (indicator)
+  if (indicator) {
     columns.push(typeof indicator === "string" ? indicator : "_merge");
-  distinct(columns);
+    distinct(columns);
+  }
   const keys = (df: DataFrame<object>, cols: string[]) => {
     if (cols.length === 1) return df.raw(cols[0]);
     const data = cols.map((c) => df.raw(c));

@@ -29,6 +29,14 @@ Filters, sorting, ranks, minima and maxima compare `bigint` and `number` by nume
 
 ## Summaries and windows
 
+For exact totals, combine `bigint` values with safe integer numbers. Each group with a `bigint` produces a `bigint` sum or product. Running products and running, rolling and expanding sums use the same precision throughout the series, even when the first wide integer arrives late.
+
+```js
+const sales = readJSON('[{"cents":9007199254740993},{"cents":2}]');
+sales.get("cents").sum(); // 9007199254740995n
+sales.get("cents").cumsum().values; // [9007199254740993n, 9007199254740995n]
+```
+
 - `count`, `sum`, `min`, `max`, `mean`, `median`, `quantile`, `var`, `std`, `nunique`, `describe`, `corr`, and `cov` summarize columns. Variance and standard deviation default to one degree of freedom. Correlation and covariance use pairwise valid observations.
 - `Series.valueCounts`, `unique`, `duplicated`, `dropDuplicates`, and `rank` support frequency and ordering work. Ranking methods include average, min, max, first, and dense.
 - `shift`, `diff`, `pctChange`, and `cumsum` preserve labels. Series adds `cumprod`, `cummin`, and `cummax`. Percentage change is a fractional change.
@@ -59,6 +67,33 @@ Each aggregation has a flat output name, such as `units_sum` or `typical`. A cal
 | `pivot`, `pivotTable`                 | Spread a single values column across stringified headings. Pivot expects unique cells. Pivot tables aggregate repeats with `aggfunc`.                                                                                      |
 | `transpose`, `T`, `explode`           | Swap axes using stringified row labels, or expand an array-valued column into rows.                                                                                                                                        |
 | `factorize`, `getDummies`, `crosstab` | Produce category codes and uniques, boolean indicators, and frequency tables with optional normalization.                                                                                                                  |
+
+### Match a price at the time of an order
+
+Sort both frames by time across all products. The default backward search picks the latest price in effect for each SKU. The first tea order keeps its original price through a later change.
+
+```js
+import { DataFrame } from "pandas-typescript";
+
+const orders = new DataFrame({ at: [2, 4, 6], sku: ["tea", "rice", "tea"] });
+const prices = new DataFrame({
+  since: [1, 3, 5],
+  sku: ["tea", "tea", "rice"],
+  price: [5, 7, 9],
+});
+const priced = orders.mergeAsOf(prices, {
+  leftOn: "at",
+  rightOn: "since",
+  by: "sku",
+});
+priced.get("price").toArray(); // [5, null, 7]
+```
+
+`mergeAsOf(left, right, options)` and `merge_asof` also work as standalone functions. Each left row produces one output row. Unmatched fields are null. Use `on` for a shared time column, or choose `leftOn` and `rightOn` individually. Either side can use its index with `leftIndex: true` or `rightIndex: true`. Index joins keep the left labels. Column joins start at zero.
+
+- Use ascending, present keys of the same type on both sides. Choose finite numbers, dates or bigint timestamps. Set `tolerance` to the largest accepted distance, in milliseconds for dates or in the same units as a numeric key.
+- Use `by` for one or more matching columns, or `leftBy` and `rightBy` for different names. Group keys follow the same typed equality as `merge`. Set `suffixes` to name overlapping columns.
+- Choose `direction: "forward"` for the first matching row at or after the observation, or `"nearest"` for the closest row. Ties favor the backward match. Backward selects the last duplicate, forward the first. Use `allowExactMatches: false` for strict time comparisons.
 
 ## Arrow and Parquet batches
 
@@ -98,7 +133,7 @@ The default cache holds 65,536 groups. Choose `maxGroups` based on the number of
 
 Use `await aggregateBatches(batches, by, spec, options)` to collect the final result as one DataFrame when it fits in memory. Both APIs take the usual `sort`, `dropna`, `asIndex` and named aggregation options. A single column accepts a list of operations such as `{ units: ["sum", "mean"] }`. Use `signal` to cancel.
 
-Supported reductions are `size`, `count`, `first`, `last`, `min`, `max`, `any`, `all`, `sum`, `mean`, sample `std` and sample `var`. Group keys and retained values are scalars. Numeric reductions accept numbers and booleans. Summing bigint values keeps exact integer precision. Use eager grouping for string concatenation, exact medians, distinct counts and custom callbacks.
+Supported reductions are `size`, `count`, `first`, `last`, `min`, `max`, `any`, `all`, `sum`, `prod`, `mean`, sample `std` and sample `var`. Group keys and retained values are scalars. Numeric reductions accept numbers and booleans. Sums and products keep exact integer precision when a group combines `bigint` values and safe integers across batches or spills. The memory for an exact product grows with its number of digits. Use eager grouping for string concatenation, exact medians, distinct counts and custom callbacks.
 
 ## Text interchange
 

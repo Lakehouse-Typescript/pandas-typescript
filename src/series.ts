@@ -25,9 +25,11 @@ import {
   type SortOptions,
 } from "./core.js";
 import {
+  combineIntegers,
   covariance,
   quantile,
   reduce,
+  type IntegerResult,
   type Interpolation,
   type ReduceOptions,
   type Reduction,
@@ -428,7 +430,9 @@ export class Series<T = unknown> implements Iterable<T | null> {
             ? string | 0
             : NonNullable<T> extends bigint
               ? bigint | 0
-              : number | string | bigint)
+              : NonNullable<T> extends number | bigint
+                ? number | bigint
+                : number | string | bigint)
       | null;
   }
   prod(opts?: ReduceOptions) {
@@ -585,11 +589,23 @@ export class Series<T = unknown> implements Iterable<T | null> {
       return acc;
     });
   }
+  private runningTotal(op: "sum" | "prod") {
+    // Choose the unit before accumulating so a late bigint keeps the full prefix.
+    if (this.values.some((v) => typeof v === "bigint")) {
+      let total = op === "sum" ? 0n : 1n;
+      return this.map((v) => {
+        if (v === null) return null;
+        total = combineIntegers(op, total, v);
+        return total;
+      });
+    }
+    return this.cumulative(op === "sum" ? (a, b) => a + b : (a, b) => a * b);
+  }
   cumsum() {
-    return this.cumulative((a, b) => a + b);
+    return this.runningTotal("sum") as Series<IntegerResult<T> | null>;
   }
   cumprod() {
-    return this.cumulative((a, b) => a * b);
+    return this.runningTotal("prod") as Series<IntegerResult<T> | null>;
   }
   cummax() {
     return this.cumulative(Math.max);
@@ -600,10 +616,10 @@ export class Series<T = unknown> implements Iterable<T | null> {
   ewm(options: EWMOptions): ExponentialWindow {
     return new ExponentialWindow(this, options);
   }
-  rolling(window: number, opts?: WindowOptions): Rolling {
+  rolling(window: number, opts?: WindowOptions): Rolling<T> {
     return new Rolling(this, window, opts);
   }
-  expanding(minPeriods = 1): Rolling {
+  expanding(minPeriods = 1): Rolling<T> {
     return new Rolling(this, Math.max(1, this.length, minPeriods), {
       minPeriods,
     });

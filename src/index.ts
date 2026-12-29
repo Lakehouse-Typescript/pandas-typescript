@@ -39,6 +39,11 @@ export {
 } from "./core.js";
 export type { Reduction, ReduceOptions, Interpolation } from "./stats.js";
 export {
+  mergeAsOf,
+  mergeAsOf as merge_asof,
+  type MergeAsOfOptions,
+} from "./asof.js";
+export {
   merge,
   concat,
   type MergeOptions,

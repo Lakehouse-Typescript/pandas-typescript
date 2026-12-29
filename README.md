@@ -53,6 +53,8 @@ West,2,4,23
 
 Run `npm pack` in the checkout to create a portable package. In another project, run `npm install /path/to/pandas-typescript-0.1.0.tgz` and import the package by name.
 
+For changing prices, [match each sale to the price in effect at order time](FEATURES.md#match-a-price-at-the-time-of-an-order) with `mergeAsOf`.
+
 ## Group larger datasets
 
 [Stream Arrow and Parquet batches](FEATURES.md#group-a-stream) with `groupByBatches`. Choose a group limit and a page size, then use the optional SQLite adapter on Node.js to keep larger results on disk.

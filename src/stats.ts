@@ -82,6 +82,25 @@ function magnitude(values: readonly unknown[]) {
 export function powerOfTwo(x: number) {
   return 2 ** Math.min(1023, Math.floor(Math.log2(x)));
 }
+export type IntegerResult<T> =
+  NonNullable<T> extends number | boolean
+    ? number
+    : NonNullable<T> extends bigint
+      ? bigint
+      : number | bigint;
+
+export function exactInteger(value: unknown): bigint {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value))
+    return BigInt(value);
+  throw new TypeError("Combine bigint values with safe integer numbers only");
+}
+
+export function combineIntegers(op: "sum" | "prod", a: bigint, b: unknown) {
+  const x = exactInteger(b);
+  return op === "sum" ? a + x : a * x;
+}
+
 export function reduce(
   values: readonly unknown[],
   op: Reduction,
@@ -112,11 +131,10 @@ export function reduce(
     return valid.join("");
   if (
     (op === "sum" || op === "prod") &&
-    n &&
-    valid.every((v) => typeof v === "bigint")
+    valid.some((v) => typeof v === "bigint")
   )
-    return valid.reduce(
-      (a, b) => (op === "sum" ? a + b : a * b),
+    return valid.reduce<bigint>(
+      (a, b) => combineIntegers(op, a, b),
       op === "sum" ? 0n : 1n,
     );
   if (op === "prod") return valid.reduce<number>((a, b) => a * numeric(b), 1);
@@ -127,7 +145,9 @@ export function reduce(
     if (Number.isFinite(sum)) return sum / n;
     // The mean of finite values can fit even when their sum overflows.
     const scale = magnitude(valid);
-    return Number.isFinite(scale) ? (compensatedSum(valid, scale) / n) * scale : clean(sum);
+    return Number.isFinite(scale)
+      ? (compensatedSum(valid, scale) / n) * scale
+      : clean(sum);
   }
   if (op !== "std" && op !== "var")
     throw new TypeError("Unknown reduction: " + op);
@@ -136,7 +156,8 @@ export function reduce(
   const max = magnitude(valid);
   if (!Number.isFinite(max)) return null;
   if (!max) return 0;
-  const scale = powerOfTwo(max), origin = numeric(valid[0]) / scale;
+  const scale = powerOfTwo(max),
+    origin = numeric(valid[0]) / scale;
   let mean = 0,
     s = 0,
     i = 0;
@@ -147,7 +168,9 @@ export function reduce(
     s += delta * (x - mean);
   }
   const variance = s / (n - ddof);
-  return clean(op === "std" ? Math.sqrt(variance) * scale : variance * scale * scale);
+  return clean(
+    op === "std" ? Math.sqrt(variance) * scale : variance * scale * scale,
+  );
 }
 export function covariance(
   a: readonly unknown[],

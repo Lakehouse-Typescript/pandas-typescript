@@ -5,6 +5,9 @@ import {
   Series,
   concat,
   merge,
+  mergeAsOf,
+  merge_asof,
+  type MergeAsOfOptions,
   readCSV,
   readJSON,
   toDatetime,
@@ -37,6 +40,20 @@ expect<number | null>(new Series([1, 2]).rolling(2).mean().iat(0));
 expect<Series>(concat([df.get("sku"), df.get("sku")]));
 expect<DataFrame>(concat([rows, df]));
 expect<DataFrame>(merge(df, rows, { leftOn: "sku", rightOn: "y" }));
+const asOf: MergeAsOfOptions = {
+  leftOn: "units",
+  rightOn: "x",
+  direction: "nearest",
+};
+expect<DataFrame>(merge_asof(df, rows, asOf));
+expect<DataFrame>(mergeAsOf(df, rows, { leftOn: "units", rightIndex: true }));
+expect<DataFrame>(df.mergeAsOf(df, { on: "units", by: "sku", tolerance: 1 }));
+// @ts-expect-error Paired group keys require a right key.
+df.mergeAsOf(rows, { leftOn: "units", rightOn: "x", leftBy: "sku" });
+// @ts-expect-error Both sides need an ordered key.
+df.mergeAsOf(rows, { leftOn: "units" });
+// @ts-expect-error Choose a column or the index on each side.
+df.mergeAsOf(rows, { leftOn: "units", rightIndex: true, leftIndex: true });
 expect<DataFrame>(readCSV("a\n1"));
 const layout: JSONWriteOptions = { orient: "split" };
 const readOptions: JSONReadOptions = { ...layout, largeIntegers: "bigint" };
@@ -54,6 +71,15 @@ rows.select(["x"]).get("y");
 // @ts-expect-error A row predicate returns a boolean.
 df.filter((row) => row.units);
 expect<number | null>(df.get("units").sum());
+expect<number | null>(df.get("units").rolling(2).sum().iat(0));
+expect<number | null>(df.get("units").cumsum().iat(0));
+const mixed = new Series([1, 9007199254740993n]);
+expect<number | bigint | null>(mixed.sum());
+expect<number | bigint | null>(mixed.cumprod().iat(0));
+expect<number | bigint | null>(mixed.expanding().sum().iat(0));
+expect<bigint | null>(new Series([1n]).cumsum().iat(0));
+// @ts-expect-error Mixed integer totals can be bigint.
+expect<number | null>(mixed.cumsum().iat(0));
 expect<number | null>(df.get("units").add(1).iat(0));
 expect<string | null>(df.groupby("sku").getGroup("a").get("sku").iat(0));
 expect<number[][]>(df.toMatrix(["price"], { naValue: NaN }));
@@ -61,7 +87,7 @@ expect<number[][]>(df.toMatrix(["price"], { naValue: NaN }));
 df.toMatrix(["price"], { naValue: "missing" });
 const batches = [{ rowCount: 1, columns: { id: ["x"], count: [3] } }];
 expect<Promise<DataFrame>>(
-  aggregateBatches(batches, "id", { count: ["mean", "sum"] }),
+  aggregateBatches(batches, "id", { count: ["mean", "sum", "prod"] }),
 );
 expect<AsyncGenerator<DataFrame>>(
   groupByBatches(

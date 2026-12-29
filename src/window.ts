@@ -1,6 +1,11 @@
 import { integer, isna, numeric } from "./core.js";
 import { Series } from "./series.js";
-import { powerOfTwo, sortedQuantile } from "./stats.js";
+import {
+  exactInteger,
+  type IntegerResult,
+  powerOfTwo,
+  sortedQuantile,
+} from "./stats.js";
 
 // Remove the oldest equal value and insert after existing ties, as in a stable sort.
 function bound(sorted: number[], x: number, after: boolean) {
@@ -18,12 +23,12 @@ export interface WindowOptions {
   minPeriods?: number;
   center?: boolean;
 }
-export class Rolling {
-  private readonly source: Series;
+export class Rolling<T = unknown> {
+  private readonly source: Series<T>;
   private readonly width: number;
   private readonly minimum: number;
   private readonly offset: number;
-  constructor(source: Series, window: number, opts: WindowOptions = {}) {
+  constructor(source: Series<T>, window: number, opts: WindowOptions = {}) {
     this.source = source;
     this.width = integer(window, 1);
     this.minimum = integer(opts.minPeriods ?? window, 0);
@@ -75,7 +80,11 @@ export class Rolling {
     const extreme = op === "min" || op === "max",
       totals = op === "sum" || op === "mean",
       spread = op === "std" || op === "var";
-    let unit = 0, origin = 0, mean = 0, m2 = 0, peak = 0;
+    let unit = 0,
+      origin = 0,
+      mean = 0,
+      m2 = 0,
+      peak = 0;
     function resetSpread(x: number) {
       unit = x === 0 ? 0 : powerOfTwo(Math.abs(x));
       origin = x / (unit || 1);
@@ -86,14 +95,16 @@ export class Rolling {
       // Keep deviations near one as the window grows into a larger range.
       const size = Math.abs(x);
       if (size && size >= 2 * unit) {
-        const next = powerOfTwo(size), ratio = unit / next;
+        const next = powerOfTwo(size),
+          ratio = unit / next;
         origin *= ratio;
         mean *= ratio;
         m2 *= ratio * ratio;
         peak *= ratio * ratio;
         unit = next;
       }
-      const v = x / (unit || 1) - origin, delta = v - mean;
+      const v = x / (unit || 1) - origin,
+        delta = v - mean;
       mean += delta / count;
       m2 += delta * (v - mean);
       peak = Math.max(peak, m2);
@@ -116,7 +127,8 @@ export class Rolling {
             resetSpread(last);
             continue;
           }
-          const v = x / (unit || 1) - origin, delta = v - mean;
+          const v = x / (unit || 1) - origin,
+            delta = v - mean;
           mean -= delta / n;
           m2 -= delta * (v - mean);
           if (m2 <= peak * 1e-5) {
@@ -153,7 +165,8 @@ export class Rolling {
       if (n < this.minimum) return null;
       if (op === "sum") return (sum + correction) * scale;
       if (n === 0) return null;
-      if (op === "mean") return run >= n ? last : ((sum + correction) / n) * scale;
+      if (op === "mean")
+        return run >= n ? last : ((sum + correction) / n) * scale;
       if (extreme) return numeric(values[queue[front]]);
       if (n <= ddof) return null;
       const variance = Math.max(0, m2) / (n - ddof);
@@ -161,8 +174,34 @@ export class Rolling {
     });
     return out;
   }
+  private integerSum() {
+    const values = this.source.values;
+    let start = 0,
+      end = 0,
+      count = 0,
+      total = 0n;
+    return this.source.map((_, i) => {
+      const stop = i + 1 + this.offset;
+      while (start < stop - this.width) {
+        const value = values[start++];
+        if (value === null) continue;
+        total -= exactInteger(value);
+        count--;
+      }
+      while (end < stop && end < values.length) {
+        const value = values[end++];
+        if (value === null) continue;
+        total += exactInteger(value);
+        count++;
+      }
+      return count < this.minimum ? null : total;
+    });
+  }
   sum() {
-    return this.compute("sum");
+    const result = this.source.values.some((v) => typeof v === "bigint")
+      ? this.integerSum()
+      : this.compute("sum");
+    return result as Series<IntegerResult<T> | 0 | null>;
   }
   mean() {
     return this.compute("mean");
