@@ -101,3 +101,4 @@ export {
   type BatchGroupOptions,
   type GroupSpill,
 } from "./batch-groups.js";
+export type { MatrixReader, MatrixView, MatrixViewOptions } from "./matrix.js";

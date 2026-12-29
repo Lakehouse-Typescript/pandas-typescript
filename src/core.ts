@@ -252,3 +252,6 @@ export function numeric(x: unknown): number {
   if (typeof x !== "number") throw new TypeError("Expected numeric data");
   return x;
 }
+export function numericOrBigint(x: unknown) {
+  return typeof x === "bigint" ? x : numeric(x);
+}

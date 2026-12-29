@@ -1,4 +1,5 @@
-import { integer, isna, numeric } from "./core.js";
+import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
+import { integer, isna, numeric, numericOrBigint } from "./core.js";
 import { Series } from "./series.js";
 import {
   exactInteger,
@@ -36,10 +37,7 @@ export class Rolling<T = unknown> {
       throw new RangeError("minPeriods exceeds window");
     this.offset = opts.center ? Math.floor((window - 1) / 2) : 0;
   }
-  private compute(
-    op: "sum" | "count" | "mean" | "std" | "var" | "min" | "max",
-    ddof = 1,
-  ) {
+  private compute(op: "sum" | "count" | "mean" | "std" | "var", ddof = 1) {
     integer(ddof, 0);
     const values =
       op === "count"
@@ -49,36 +47,11 @@ export class Rolling<T = unknown> {
           );
     let start = 0,
       end = 0,
-      n = 0,
-      sum = 0;
-    const queue: number[] = [];
-    let front = 0,
-      last = NaN,
-      run = 0,
-      scale = 1,
-      correction = 0;
-    function add(x: number) {
-      x /= scale;
-      let t = sum + x;
-      // Keep the sliding accumulator finite so outgoing terms can cancel.
-      // Powers of two preserve the significand as the window changes scale.
-      if (!Number.isFinite(t)) {
-        scale *= 2;
-        sum /= 2;
-        correction /= 2;
-        x /= 2;
-        t = sum + x;
-      }
-      correction += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
-      sum = t;
-      if (scale > 1 && Math.abs(sum) < Number.MAX_VALUE / scale / 2) {
-        sum *= scale;
-        correction *= scale;
-        scale = 1;
-      }
-    }
-    const extreme = op === "min" || op === "max",
-      totals = op === "sum" || op === "mean",
+      n = 0;
+    let last = NaN,
+      run = 0;
+    let sum: FloatSum = {};
+    const totals = op === "sum" || op === "mean",
       spread = op === "std" || op === "var";
     let unit = 0,
       origin = 0,
@@ -117,11 +90,10 @@ export class Rolling<T = unknown> {
         if (isna(v)) continue;
         const x = op === "count" ? 0 : numeric(v);
         if (--n === 0) {
-          sum = correction = 0;
-          scale = 1;
+          if (totals) sum = {};
           continue;
         }
-        if (totals) add(-x);
+        if (totals) addFloat(sum, -x);
         if (spread) {
           if (run >= n) {
             resetSpread(last);
@@ -141,33 +113,21 @@ export class Rolling<T = unknown> {
           }
         }
       }
-      while (front < queue.length && queue[front] < begin) front++;
       while (end < stop) {
-        const j = end++,
-          v = values[j];
+        const v = values[end++];
         if (isna(v)) continue;
         const x = op === "count" ? 0 : numeric(v);
         n++;
         if (spread) addSpread(x, n);
-        if (totals) add(x);
+        if (totals) addFloat(sum, x);
         run = x === last ? run + 1 : 1;
         last = x;
-        if (extreme) {
-          while (
-            front < queue.length &&
-            (op === "min" ? 1 : -1) * (numeric(values[queue.at(-1)!]) - x) >= 0
-          )
-            queue.pop();
-          queue.push(j);
-        }
       }
       if (op === "count") return end - start < this.minimum ? null : n;
       if (n < this.minimum) return null;
-      if (op === "sum") return (sum + correction) * scale;
+      if (op === "sum") return floatResult(sum);
       if (n === 0) return null;
-      if (op === "mean")
-        return run >= n ? last : ((sum + correction) / n) * scale;
-      if (extreme) return numeric(values[queue[front]]);
+      if (op === "mean") return run >= n ? last : floatResult(sum, n);
       if (n <= ddof) return null;
       const variance = Math.max(0, m2) / (n - ddof);
       return op === "std" ? Math.sqrt(variance) * unit : variance * unit * unit;
@@ -206,11 +166,51 @@ export class Rolling<T = unknown> {
   mean() {
     return this.compute("mean");
   }
+  private extreme(op: "min" | "max") {
+    const values = this.source.values;
+    const read = (i: number) => {
+      const v = values[i];
+      return v === null || (typeof v === "number" && !Number.isFinite(v))
+        ? null
+        : numericOrBigint(v);
+    };
+    // The circular queue stores candidate positions in value order. Keep the
+    // first equal observation so a tie between 5 and 5n retains its input type.
+    const queue: number[] = [];
+    let front = 0,
+      size = 0,
+      count = 0,
+      start = 0,
+      end = 0;
+    return this.source.map((_, i) => {
+      const stop = i + 1 + this.offset;
+      const begin = Math.max(0, stop - this.width);
+      while (start < begin) if (read(start++) !== null) count--;
+      while (size && queue[front] < begin) {
+        front = (front + 1) % this.width;
+        size--;
+      }
+      while (end < stop && end < values.length) {
+        const j = end++,
+          x = read(j);
+        if (x === null) continue;
+        count++;
+        while (size) {
+          const last = read(queue[(front + size - 1) % this.width])!;
+          if (op === "min" ? last <= x : last >= x) break;
+          size--;
+        }
+        queue[(front + size) % this.width] = j;
+        size++;
+      }
+      return count < this.minimum || !size ? null : read(queue[front]);
+    }) as Series<IntegerResult<T> | null>;
+  }
   min() {
-    return this.compute("min");
+    return this.extreme("min");
   }
   max() {
-    return this.compute("max");
+    return this.extreme("max");
   }
   count() {
     return this.compute("count");

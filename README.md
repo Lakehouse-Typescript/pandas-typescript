@@ -1,19 +1,19 @@
-# pandas TypeScript — DataFrames, CSV analysis and time series
+# pandas TypeScript
 
-Join tables, group rows and compute statistics with labeled `Series` and `DataFrame` objects in TypeScript or JavaScript. The library runs on standard arrays, dates and iterables.
+Read a CSV, join it to a price list and calculate sales by region. Use `Series` and `DataFrame` for time series, grouping and statistics with JavaScript arrays, dates and iterables.
 
 Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
-From a checkout, install the development tools and run the example.
+Run the [sales example](examples/sales.mjs) from the repository root.
 
 ```sh
 npm ci
 npm run demo
 ```
 
-The [sales example](examples/sales.mjs) prices each order from a lookup table. The join checks that each SKU has one price. Grouping then produces one row per region.
+The example keeps rows with a unit count and looks up each product’s price. The `m:1` check lets many orders share a SKU while requiring that SKU to appear at most once in the price list.
 
 ```ts
 import { DataFrame, readCSV } from "pandas-typescript";
@@ -51,16 +51,18 @@ East,2,6,42
 West,2,4,23
 ```
 
-Run `npm pack` in the checkout to create a portable package. In another project, run `npm install /path/to/pandas-typescript-0.1.0.tgz` and import the package by name.
+## Explore the results
 
-For changing prices, [match each sale to the price in effect at order time](FEATURES.md#match-a-price-at-the-time-of-an-order) with `mergeAsOf`.
+East sold two teas at 5 each and four coffees at 8 each, for a total of 42. West sold four units for 23.
+
+When prices change, use `mergeAsOf` to [match each sale to the price in effect at order time](FEATURES.md#match-a-price-at-the-time-of-an-order).
 
 ## Group larger datasets
 
 [Stream Arrow and Parquet batches](FEATURES.md#group-a-stream) with `groupByBatches`. Choose a group limit and a page size, then use the optional SQLite adapter on Node.js to keep larger results on disk.
 
-## Explore the results
+## Install the local build
 
-East sold six units for a total of 42. West sold four for 23. The `m:1` check verifies that each SKU maps to a single price.
+Run `npm pack` here, then `npm install /path/to/pandas-typescript-0.1.0.tgz` in your app. Import the package as `pandas-typescript`.
 
 [Analyze SQL results](GUIDE.md#analyze-sql-results) · [Prepare model features](GUIDE.md#select-features-for-a-model) · [Time series](GUIDE.md#analyze-a-time-series)

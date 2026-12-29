@@ -1,3 +1,4 @@
+import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
 import {
   compareValues,
   isna,
@@ -61,18 +62,6 @@ export function sortedQuantile(
   if (Number.isFinite(a) && Number.isFinite(b) && !Number.isFinite(b - a))
     return a * (1 - fraction) + b * fraction;
   return a + (b - a) * fraction;
-}
-function compensatedSum(values: readonly unknown[], scale = 1) {
-  let sum = 0,
-    correction = 0;
-  for (const v of values) {
-    const x = numeric(v) / scale,
-      t = sum + x;
-    if (Number.isFinite(t))
-      correction += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
-    sum = t;
-  }
-  return sum + correction;
 }
 function magnitude(values: readonly unknown[]) {
   let max = 0;
@@ -139,15 +128,10 @@ export function reduce(
     );
   if (op === "prod") return valid.reduce<number>((a, b) => a * numeric(b), 1);
   if (op === "mean" || op === "sum") {
-    const sum = compensatedSum(valid);
-    if (op === "sum") return clean(sum);
-    if (!n) return null;
-    if (Number.isFinite(sum)) return sum / n;
-    // The mean of finite values can fit even when their sum overflows.
-    const scale = magnitude(valid);
-    return Number.isFinite(scale)
-      ? (compensatedSum(valid, scale) / n) * scale
-      : clean(sum);
+    if (op === "mean" && !n) return null;
+    const state: FloatSum = {};
+    for (const v of valid) addFloat(state, numeric(v));
+    return clean(floatResult(state, op === "mean" ? n : 1));
   }
   if (op !== "std" && op !== "var")
     throw new TypeError("Unknown reduction: " + op);

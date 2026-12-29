@@ -1,3 +1,4 @@
+import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
 import { fromBatches, type ArrowBatch, type ParquetBatch } from "./batches.js";
 import {
   clean,
@@ -43,13 +44,11 @@ export type BatchAggregations = Record<
 type Source =
   | Iterable<ArrowBatch | ParquetBatch>
   | AsyncIterable<ArrowBatch | ParquetBatch>;
-type Cell = {
+type Cell = FloatSum & {
   count: number;
   value?: Scalar;
-  total?: number;
   // An overflowing integer prefix, or null if a prior input rules out promotion.
   exact?: bigint | null;
-  correction?: number;
   scale?: number;
   center?: number;
   average?: number;
@@ -132,43 +131,13 @@ function update(cell: Cell, op: BatchReduction, value: unknown) {
       return;
   }
   if ((op === "sum" || op === "prod") && updateInteger(cell, op, value)) return;
-  let x = numeric(value);
+  const x = numeric(value);
   if (op === "prod") {
     cell.total = (cell.total ?? 1) * x;
     return;
   }
   if (op === "sum" || op === "mean") {
-    let total = cell.total ?? 0;
-    // Keep summing in smaller units if finite observations overflow the
-    // numerator. A power of two leaves the significand intact.
-    if (cell.scale) x /= cell.scale;
-    if (
-      op === "mean" &&
-      Number.isFinite(total) &&
-      Number.isFinite(x) &&
-      !Number.isFinite(total + x)
-    ) {
-      cell.scale = (cell.scale ?? 1) * 2;
-      total /= 2;
-      x /= 2;
-      cell.correction = (cell.correction ?? 0) / 2;
-    }
-    const next = total + x;
-    if (Number.isFinite(next))
-      cell.correction =
-        (cell.correction ?? 0) +
-        (Math.abs(total) >= Math.abs(x) ? total - next + x : x - next + total);
-    cell.total = next;
-    // Resume ordinary units after cancellation so tiny subsequent inputs survive.
-    if (
-      cell.scale &&
-      Number.isFinite(next * cell.scale) &&
-      Number.isFinite((cell.correction ?? 0) * cell.scale)
-    ) {
-      cell.total *= cell.scale;
-      cell.correction = (cell.correction ?? 0) * cell.scale;
-      cell.scale = undefined;
-    }
+    addFloat(cell, x);
     return;
   }
   if (!Number.isFinite(x)) {
@@ -193,24 +162,8 @@ function result(cell: Cell, op: BatchReduction): Scalar {
   if (op === "all") return cell.value ?? true;
   if (op === "prod") return cell.value ?? clean(cell.total ?? 1);
   if (op === "sum" || op === "mean") {
-    const total = (cell.total ?? 0) + (cell.correction ?? 0);
-    if (op === "sum") return cell.value ?? clean(total);
-    if (!cell.count) return null;
-    // A train of tiny increments can overflow only when the compensation
-    // is added back, even though every running total was finite.
-    if (
-      !Number.isFinite(total) &&
-      Number.isFinite(cell.total) &&
-      Number.isFinite(cell.correction)
-    ) {
-      const m = Number.MAX_VALUE;
-      return (
-        ((cell.total! / m + cell.correction! / m) / cell.count) *
-        (cell.scale ?? 1) *
-        m
-      );
-    }
-    return clean((total / cell.count) * (cell.scale ?? 1));
+    if (op === "sum") return cell.value ?? clean(floatResult(cell));
+    return cell.count ? clean(floatResult(cell, cell.count)) : null;
   }
   if (op === "var" || op === "std") {
     if (cell.count < 2) return null;

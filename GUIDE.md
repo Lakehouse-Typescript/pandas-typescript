@@ -38,6 +38,32 @@ console.log(features.toMatrix(["wind"])); // [[8], [3]]
 console.log(features.index); // ["A", "B"]
 ```
 
+### Exchange a matrix with NumPy or PyTorch
+
+Use `toMatrixView` to collect selected features into a single row-major typed array. Its shape is `[rows, columns]`. The default `float64` preserves JavaScript number precision. Choose `float32` for a smaller buffer with single-precision rounding. Both formats use the same finite-number and `naValue` rules as `toMatrix`. Values that overflow the selected format raise a range error.
+
+```js
+import { DataFrame } from "pandas-typescript";
+import np from "numpy-typescript";
+
+const trips = new DataFrame(
+  { distance: [8, 12], stops: [2, 3] },
+  { index: [9007199254740993n, 9007199254740995n] },
+);
+const columns = ["stops", "distance"];
+const batch = trips.toMatrixView(columns, { dtype: "float32" });
+const x = np.fromView(batch);
+console.log(x.get(0, 1)); // 8
+const reversed = DataFrame.fromMatrixView(np.flip(x, 1), ["distance", "stops"], {
+  index: trips.index,
+});
+console.log(reversed.at(9007199254740993n, "distance")); // 8
+```
+
+The buffer belongs to the caller, so a worker can take ownership of `batch.data.buffer` while the frame keeps its values. Keep exact identifiers in the index. `fromMatrixView` copies either a packed floating-point matrix or a rank-two view with `shape` and `get(row, column)`, including a transposed array or a PyTorch tensor. It stores `NaN` as a missing cell.
+
+With built sibling checkouts of `numpy-typescript` and `pytorch-typescript`, run `node scripts/matrix-interop.mjs` to check both paths.
+
 ### Keep missing measurements distinct from zeros
 
 Pass `{ naValue: NaN }` when the next step is a numeric imputer. A measured zero stays zero. You can also supply a finite replacement such as `0` when it has the right meaning for that column. The original frame keeps its missing cells.

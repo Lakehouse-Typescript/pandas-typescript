@@ -1,3 +1,4 @@
+import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
 import {
   align,
   buckets,
@@ -16,6 +17,7 @@ import {
   maskPositions,
   notna,
   numeric,
+  numericOrBigint,
   position,
   range,
   reindexer,
@@ -27,6 +29,7 @@ import {
 import {
   combineIntegers,
   covariance,
+  exactInteger,
   quantile,
   reduce,
   type IntegerResult,
@@ -54,6 +57,23 @@ export type RankOptions = {
   pct?: boolean;
 };
 export type Mask = readonly (boolean | null)[] | Series<boolean>;
+type ArithmeticResult<L, R> =
+  NonNullable<L> extends bigint
+    ? bigint
+    : NonNullable<R> extends bigint
+      ? bigint
+      : IntegerResult<L | R>;
+type AddResult<L, R> =
+  NonNullable<R> extends string
+    ? string
+    : NonNullable<R> extends number | boolean | bigint
+      ? ArithmeticResult<L, R>
+      : number | string | bigint;
+
+function hasBigInt(values: readonly unknown[]) {
+  return values.some((v) => typeof v === "bigint");
+}
+
 export function maskValues(index: readonly Label[], mask: Mask) {
   if (!(mask instanceof Series)) return mask;
   const ix = reindexer(mask.index, index);
@@ -321,27 +341,44 @@ export class Series<T = unknown> implements Iterable<T | null> {
       },
     );
   }
-  add(other: number | Series<number | null>): Series<number>;
-  add(other: string | Series<string | null>): Series<string>;
-  add(other: unknown): Series<number | string>;
-  add(other: unknown) {
-    return this.binary(other, (a, b) =>
-      typeof a === "string" && typeof b === "string"
-        ? a + b
-        : numeric(a) + numeric(b),
-    ) as Series<number | string>;
-  }
-  sub(other: unknown) {
+  private arithmetic(
+    other: unknown,
+    ordinary: (a: unknown, b: unknown) => number | string,
+    exact: (a: bigint, b: bigint) => bigint,
+  ) {
+    // Choose precision for the column before a number-only pair can round.
+    const wide =
+      typeof other === "bigint" ||
+      hasBigInt(this.values) ||
+      (other instanceof Series && hasBigInt(other.values));
     return this.binary(
+      other,
+      wide ? (a, b) => exact(exactInteger(a), exactInteger(b)) : ordinary,
+    );
+  }
+  add<U>(other: U | Series<U>) {
+    return this.arithmetic(
+      other,
+      (a, b) =>
+        typeof a === "string" && typeof b === "string"
+          ? a + b
+          : numeric(a) + numeric(b),
+      (a, b) => a + b,
+    ) as Series<AddResult<T, U>>;
+  }
+  sub<U>(other: U | Series<U>) {
+    return this.arithmetic(
       other,
       (a, b) => numeric(a) - numeric(b),
-    ) as Series<number>;
+      (a, b) => a - b,
+    ) as Series<ArithmeticResult<T, U>>;
   }
-  mul(other: unknown) {
-    return this.binary(
+  mul<U>(other: U | Series<U>) {
+    return this.arithmetic(
       other,
       (a, b) => numeric(a) * numeric(b),
-    ) as Series<number>;
+      (a, b) => a * b,
+    ) as Series<ArithmeticResult<T, U>>;
   }
   div(other: unknown) {
     return this.binary(
@@ -400,7 +437,11 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return this.binary(other, (a, b) => Boolean(a || b)) as Series<boolean>;
   }
   abs() {
-    return this.map((v) => (v === null ? null : Math.abs(numeric(v))));
+    return this.map((v) => {
+      if (v === null) return null;
+      if (typeof v === "bigint") return v < 0n ? -v : v;
+      return Math.abs(numeric(v));
+    }) as Series<IntegerResult<T> | null>;
   }
   clip(lower = -Infinity, upper = Infinity) {
     return this.map((v) =>
@@ -580,18 +621,21 @@ export class Series<T = unknown> implements Iterable<T | null> {
   pct_change(periods = 1) {
     return this.pctChange(periods);
   }
-  private cumulative(fn: (a: number, b: number) => number) {
-    let acc: number | undefined;
+  private cumulative<N extends number | bigint>(
+    read: (value: unknown) => N,
+    fn: (a: N, b: N) => N,
+  ) {
+    let acc: N | undefined;
     return this.map((v) => {
       if (isna(v)) return null;
-      const x = numeric(v);
+      const x = read(v);
       acc = acc === undefined ? x : fn(acc, x);
       return acc;
     });
   }
   private runningTotal(op: "sum" | "prod") {
     // Choose the unit before accumulating so a late bigint keeps the full prefix.
-    if (this.values.some((v) => typeof v === "bigint")) {
+    if (hasBigInt(this.values)) {
       let total = op === "sum" ? 0n : 1n;
       return this.map((v) => {
         if (v === null) return null;
@@ -599,7 +643,13 @@ export class Series<T = unknown> implements Iterable<T | null> {
         return total;
       });
     }
-    return this.cumulative(op === "sum" ? (a, b) => a + b : (a, b) => a * b);
+    if (op === "prod") return this.cumulative(numeric, (a, b) => a * b);
+    const state: FloatSum = {};
+    return this.map((v) => {
+      if (v === null) return null;
+      addFloat(state, numeric(v));
+      return floatResult(state);
+    });
   }
   cumsum() {
     return this.runningTotal("sum") as Series<IntegerResult<T> | null>;
@@ -608,10 +658,22 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return this.runningTotal("prod") as Series<IntegerResult<T> | null>;
   }
   cummax() {
-    return this.cumulative(Math.max);
+    return this.cumulative(numericOrBigint, (a, b) =>
+      typeof a === "number" && typeof b === "number"
+        ? Math.max(a, b)
+        : a >= b
+          ? a
+          : b,
+    ) as Series<IntegerResult<T> | null>;
   }
   cummin() {
-    return this.cumulative(Math.min);
+    return this.cumulative(numericOrBigint, (a, b) =>
+      typeof a === "number" && typeof b === "number"
+        ? Math.min(a, b)
+        : a <= b
+          ? a
+          : b,
+    ) as Series<IntegerResult<T> | null>;
   }
   ewm(options: EWMOptions): ExponentialWindow {
     return new ExponentialWindow(this, options);

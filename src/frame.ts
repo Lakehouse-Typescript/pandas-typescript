@@ -47,9 +47,22 @@ import {
 import { writeCSV, type CSVWriteOptions } from "./io.js";
 import { covariance, type Reduction, type ReduceOptions } from "./stats.js";
 import type { WindowOptions } from "./window.js";
+import {
+  matrixColumns,
+  matrixValue,
+  packColumns,
+  validateFill,
+  type MatrixReader,
+  type MatrixView,
+  type MatrixViewOptions,
+} from "./matrix.js";
 
+type ColumnInput<T> =
+  | ArrayLike<T>
+  | (Iterable<T> & { readonly length: number })
+  | Series<T>;
 export type Columns<R extends object> = {
-  [K in keyof R]: ArrayLike<R[K]> | Series<R[K]>;
+  [K in keyof R]: ColumnInput<R[K]>;
 };
 export type RecordOf<R> = { [K in keyof R]-?: NonNullable<R[K]> | null };
 export type FrameOptions = {
@@ -106,7 +119,7 @@ export class DataFrame<R extends object = Row> {
     options: FrameOptions = {},
   ) {
     const rows = Array.isArray(data) ? (data as readonly R[]) : undefined;
-    const source = data as Record<string, ArrayLike<unknown> | Series>;
+    const source = data as Record<string, ColumnInput<unknown>>;
     if (rows && rows.some((r) => !r || typeof r !== "object"))
       throw new TypeError("Expected row records");
     const keys = rows
@@ -169,6 +182,7 @@ export class DataFrame<R extends object = Row> {
           col instanceof Series
             ? col.reindex(this.index).values
             : Array.from(col, clean);
+        assertLength(values.length, n);
       }
       this.#data.set(c, Object.freeze(values));
     }
@@ -215,6 +229,23 @@ export class DataFrame<R extends object = Row> {
   ) {
     return new DataFrame<T>(cols, options);
   }
+  /** Read a rank-2 logical view or a packed row-major matrix into owned columns. */
+  static fromMatrixView<K extends string>(
+    view: MatrixReader | MatrixView,
+    names: readonly K[],
+    options: Omit<FrameOptions, "columns"> = {},
+  ): DataFrame<Record<K, number>> {
+    const { data, columns, rows } = matrixColumns(
+      view,
+      names,
+      options.index?.length,
+    );
+    return new DataFrame<Record<K, number>>(data as Columns<Record<K, number>>, {
+      ...options,
+      columns,
+      index: options.index ?? (columns.length ? undefined : range(rows)),
+    });
+  }
   static fromRows(
     rows: readonly (readonly unknown[])[],
     columns: readonly string[],
@@ -255,28 +286,42 @@ export class DataFrame<R extends object = Row> {
     columns: readonly string[] = this.columns,
     { naValue }: { naValue?: number } = {},
   ): number[][] {
-    if (
-      naValue !== undefined &&
-      !Number.isFinite(naValue) &&
-      !Number.isNaN(naValue)
-    )
-      throw new TypeError("Expected a finite number or NaN for naValue");
+    validateFill(naValue);
     const data = distinct(columns).map((c) => this.raw(c));
     const rows = new Array<number[]>(this.length);
     for (let i = 0; i < this.length; i++) {
       const row = new Array<number>(data.length);
       for (let j = 0; j < data.length; j++) {
-        const v = data[j][i];
-        if (v === null && naValue !== undefined) row[j] = naValue;
-        else if (typeof v === "number" && Number.isFinite(v)) row[j] = v;
-        else
-          throw new TypeError(
-            `Expected a finite number in ${columns[j]} at row ${i}`,
-          );
+        row[j] = matrixValue(data[j][i], columns[j], i, naValue);
       }
       rows[i] = row;
     }
     return rows;
+  }
+  /** Copy numeric features into one independent, row-major floating-point buffer. */
+  toMatrixView(
+    columns: readonly string[] | undefined,
+    options: MatrixViewOptions & { dtype: "float32" },
+  ): MatrixView<Float32Array>;
+  toMatrixView(
+    columns?: readonly string[],
+    options?: MatrixViewOptions & { dtype?: "float64" },
+  ): MatrixView<Float64Array>;
+  toMatrixView(
+    columns?: readonly string[],
+    options?: MatrixViewOptions,
+  ): MatrixView;
+  toMatrixView(
+    columns: readonly string[] = this.columns,
+    options: MatrixViewOptions = {},
+  ): MatrixView {
+    const selected = distinct([...columns]);
+    return packColumns(
+      this.length,
+      selected,
+      selected.map((name) => this.raw(name)),
+      options,
+    );
   }
   raw(c: string) {
     const data = this.#data.get(c);
@@ -697,13 +742,13 @@ export class DataFrame<R extends object = Row> {
       median: () => run("median"),
     };
   }
-  add(other: Operand): DataFrame {
+  add(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "add");
   }
-  sub(other: Operand): DataFrame {
+  sub(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "sub");
   }
-  mul(other: Operand): DataFrame {
+  mul(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "mul");
   }
   div(other: Operand): DataFrame {

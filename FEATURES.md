@@ -4,6 +4,8 @@
 
 Use `new Series(values, { index, name })` and `new DataFrame(recordsOrColumns, { index, columns })`. `DataFrame.fromRows(matrix, columns)` gives each position in a matrix a column name. `fromRecords` and `fromColumns` offer explicit construction forms.
 
+Use [typed matrix exchange](GUIDE.md#exchange-a-matrix-with-numpy-or-pytorch) to transfer numeric features and restore labels. `toMatrixView` exports row-major float32 or float64 data. `DataFrame.fromMatrixView` imports packed matrices and logical array or tensor views.
+
 Columns have unique string names. Row labels support strings, numbers, booleans, bigints, dates, nulls, and tuples of these scalars. The default index starts at zero. Columns supplied as Series align by label. Array columns use positional order. For row records, pass `{ columns: ["x", "y"] }` to read just those fields in that order. Each omitted field contributes `null` to its column.
 
 Operations return new containers. The containers copy input arrays and freeze their own arrays. Treat object-valued cells and Date instances as shared values. JavaScript numbers use double precision. Use `bigint` for exact whole-number storage, sums, and products.
@@ -25,9 +27,20 @@ Use `column(name)` for a column name known at runtime. `get` checks names agains
 
 Use `add`, `sub`, `mul`, `div`, `eq`, `ne`, `lt`, `le`, `gt`, and `ge` with scalars or labeled data. Frames align rows and columns. A Series operand on a frame broadcasts by column name. Identical row indexes pair positionally. Different indexes use sorted union alignment with repeated labels expanded into matching pairs. Arithmetic propagates missing cells. Comparisons with missing values return false except for `ne`.
 
+For exact integer arithmetic, use `add`, `sub`, `mul` or `diff`. When either input for a column contains a `bigint`, the entire result column uses `bigint` for present values. Combine these values with safe integer numbers. Division uses JavaScript numbers.
+
+```js
+const orders = readJSON('[{"units":2,"cents":9007199254740993},{"units":3,"cents":5}]');
+const revenue = orders.get("units").mul(orders.get("cents"));
+revenue.values; // [18014398509481986n, 15n]
+revenue.sum(); // 18014398509482001n
+```
+
 Filters, sorting, ranks, minima and maxima compare `bigint` and `number` by numeric value. For example, `ids.gt(0)` selects positive SQL integer IDs, and `ids.eq(5)` matches both `5` and `5n`. Use a bigint literal such as `9007199254740993n` for an exact 64-bit threshold. Index labels, join keys and group keys keep `5` and `5n` distinct.
 
 ## Summaries and windows
+
+Floating-point sums keep small contributions when large values cancel. For example, `new Series([1e16, 1, -1e16]).cumsum().iat(-1)` returns `1`. Grouped, rolling and streaming sums use the same arithmetic, including when groups move to SQLite. Means divide the accumulated value before rounding the result.
 
 For exact totals, combine `bigint` values with safe integer numbers. Each group with a `bigint` produces a `bigint` sum or product. Running products and running, rolling and expanding sums use the same precision throughout the series, even when the first wide integer arrives late.
 
@@ -36,6 +49,8 @@ const sales = readJSON('[{"cents":9007199254740993},{"cents":2}]');
 sales.get("cents").sum(); // 9007199254740995n
 sales.get("cents").cumsum().values; // [9007199254740993n, 9007199254740995n]
 ```
+
+Running, rolling and expanding minima and maxima keep the winning value's numeric type. Equal values such as `5n` and `5` keep the first occurrence in the window. For a `bigint` balance series, `balance.diff().abs()` gives each change in exact cents. Use `balance.rolling(7, { minPeriods: 1 }).max().sub(balance)` to measure the drop from the highest balance in the last seven observations.
 
 - `count`, `sum`, `min`, `max`, `mean`, `median`, `quantile`, `var`, `std`, `nunique`, `describe`, `corr`, and `cov` summarize columns. Variance and standard deviation default to one degree of freedom. Correlation and covariance use pairwise valid observations.
 - `Series.valueCounts`, `unique`, `duplicated`, `dropDuplicates`, and `rank` support frequency and ordering work. Ranking methods include average, min, max, first, and dense.
