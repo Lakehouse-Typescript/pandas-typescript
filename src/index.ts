@@ -90,6 +90,8 @@ export { Resampler, type Frequency, type ResampleOptions } from "./resample.js";
 export {
   fromBatches,
   type ArrowBatch,
+  type ArrowFile,
+  type BatchSource,
   type ParquetBatch,
   type BatchOptions,
 } from "./batches.js";

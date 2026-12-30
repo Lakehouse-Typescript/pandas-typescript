@@ -124,7 +124,7 @@ for await (const frame of fromBatches(batches, { batchRows: 1024 })) {
 }
 ```
 
-Pass `table.batches` for Arrow. Use `columns` to select or reorder fields and `signal` to check cancellation between frames. Breaking the loop closes the source iterator. Run `npm run test:batches` with built Arrow and Parquet sibling checkouts to verify both formats.
+For Arrow, pass a table, a record batch, a stream of batches such as `readIPCStream(chunks)`, or an indexed file from `openIPCFile` or `openIPCFileAsync`. File readers fetch a batch on demand. Use `table.batches` to keep the original batch boundaries. Use `columns` to select or reorder fields and `signal` to check cancellation between frames. Breaking the loop closes the source iterator. Run `npm run test:batches` with built Arrow and Parquet sibling checkouts to verify both formats.
 
 ### Group a stream
 
@@ -144,7 +144,33 @@ for await (const page of groupByBatches(
 }
 ```
 
-The default cache holds 65,536 groups. Choose `maxGroups` based on the number of reductions and the size of your keys and values. Memory includes the reader's current batch, projected frame, active groups and output page. The in-memory path raises a `RangeError` on overflow. On Node.js 22.13+, 23.5+ or 24+, `sqliteSpill(directory?)` opens a private scratch database on the first overflow. Space on disk grows with the number and size of groups. Completion, cancellation, errors and early loop exit release the scratch files. The main entry point also works in browsers.
+Use `derive` to create a key or a reduction input as values arrive. This example groups trips into 15-minute intervals and sums integer fares exactly.
+
+```js
+import { openIPCFile } from "arrow-typescript";
+import { aggregateBatches } from "pandas-typescript";
+
+const trips = openIPCFile(bytes, { columns: ["station", "ended_ms", "fare"] });
+const demand = await aggregateBatches(
+  trips,
+  ["station", "interval"],
+  { rides: { column: "fare", agg: "size" }, fare: "sum" },
+  {
+    derive: {
+      interval: {
+        column: "ended_ms",
+        map: (ms) => ms / 900000n - (ms % 900000n < 0n ? 1n : 0n),
+      },
+      fare: { column: "fare", map: BigInt },
+    },
+    asIndex: false,
+  },
+);
+```
+
+Each `column` names a physical field, even when the output shares its name. A single vector read supplies every use of that field in a row. Each selected expression runs once per present value and passes missing cells through as null. Use `size` to count every ride and `count` to count recorded fares.
+
+The default cache holds 65,536 groups. Choose `maxGroups` based on the number of reductions and the size of your keys and values. Memory includes the reader's current batch, a set of projected values for the current row, active groups and the output page. The in-memory path raises a `RangeError` on overflow. On Node.js 22.13+, 23.5+ or 24+, `sqliteSpill(directory?)` opens a private scratch database on the first overflow. Space on disk grows with the number and size of groups. Completion, cancellation, errors and early loop exit release the scratch files. The main entry point also works in browsers.
 
 Use `await aggregateBatches(batches, by, spec, options)` to collect the final result as one DataFrame when it fits in memory. Both APIs take the usual `sort`, `dropna`, `asIndex` and named aggregation options. A single column accepts a list of operations such as `{ units: ["sum", "mean"] }`. Use `signal` to cancel.
 

@@ -56,10 +56,14 @@
     "bench": "npm run build && node scripts/bench.mjs",
     "bench:groups": "npm run build && node --max-old-space-size=36 --max-semi-space-size=4 scripts/bench-groups.mjs",
     "format": "prettier --write src test examples reference/*.mjs scripts package.json tsconfig*.json README.md FEATURES.md",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "devDependencies": {
     "@types/node": ">=22.15.0",
+    "oxlint": ">=1.95.0",
     "prettier": ">=3",
     "typescript": ">=5.7"
   }

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { aggregateBatches, fromBatches } from "pandas-typescript";
 import {
   field,
+  openIPCFile,
+  openIPCFileAsync,
+  readIPCStream,
   schema,
   tableFromArrays,
   tableFromIPC,
@@ -32,7 +35,17 @@ const file = writeParquet(
   ],
   rows,
 );
+const split = arrow.slice(0, 2).concat(arrow.slice(2));
+const compression = { compression: "lz4", dictionaryColumns: ["city"] };
+const ipc = tableToIPC(split, "file", compression);
+const stream = tableToIPC(split, "stream", compression);
+const chunks = [stream.subarray(0, 7), stream.subarray(7)];
 for (const batches of [
+  split,
+  arrow.batches[0],
+  openIPCFile(ipc),
+  await openIPCFileAsync(ipc),
+  readIPCStream(chunks),
   tableFromIPC(tableToIPC(arrow, "stream")).batches,
   streamParquetBatches(file, { batchRows: 3 }),
 ]) {
@@ -50,6 +63,30 @@ for (const batches of [
 console.log(
   "Arrow IPC and Parquet batches preserved all five rows, including nulls and 64-bit IDs.",
 );
+
+for (const source of [
+  openIPCFile(ipc),
+  await openIPCFileAsync(ipc),
+  readIPCStream(chunks),
+]) {
+  const summary = await aggregateBatches(
+    source,
+    "odd",
+    { id: "sum", cities: { column: "city", agg: "count" } },
+    {
+      derive: { odd: { column: "id", map: (x) => Boolean(x % 2n) } },
+      dropna: false,
+      sort: false,
+      batchRows: 1,
+    },
+  );
+  assert.deepEqual(summary.index, [true, null, false]);
+  assert.deepEqual(summary.values, [
+    [id[0] + id[4], 2],
+    [0, 1],
+    [id[2], 1],
+  ]);
+}
 
 // Revisit each key through a different physical format and batch boundary.
 async function* mixed() {

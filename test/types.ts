@@ -1,6 +1,10 @@
 import {
   DataFrame,
   aggregateBatches,
+  fromBatches,
+  type ArrowBatch,
+  type ArrowFile,
+  type BatchSource,
   groupByBatches,
   Series,
   concat,
@@ -122,10 +126,47 @@ expect<AsyncGenerator<DataFrame>>(
     { maxGroups: 3, sort: false },
   ),
 );
+declare const batch: ArrowBatch;
+const file: ArrowFile = {
+  numRecordBatches: 1,
+  schema: batch.schema,
+  async readBatch() {
+    return batch;
+  },
+};
+const inputs: BatchSource[] = [batch, batches[0], file, [batch], batches];
+for (const source of inputs) {
+  expect<AsyncGenerator<DataFrame>>(fromBatches(source));
+  expect<Promise<DataFrame>>(
+    aggregateBatches(
+      source,
+      "bin",
+      { count: "sum" },
+      {
+        derive: {
+          bin: { column: "id", map: (value) => String(value).slice(0, 1) },
+          count: { column: "count", map: (value) => BigInt(String(value)) },
+        },
+      },
+    ),
+  );
+}
+groupByBatches(
+  batch,
+  "id",
+  { count: "sum" },
+  {
+    // @ts-expect-error Derived values must be scalars.
+    derive: { count: { column: "count", map: () => ({}) } },
+  },
+);
 // @ts-expect-error A full-group callback would require retaining the source rows.
 groupByBatches(batches, "id", { count: (series: Series) => series.mean() });
 
-const floatView = df.toMatrixView(["price"], { dtype: "float32", naValue: NaN });
+const floatView = df.toMatrixView(["price"], {
+  dtype: "float32",
+  naValue: NaN,
+});
 expect<Float32Array>(floatView.data);
 expect<Float64Array>(df.toMatrixView().data);
 expect<readonly [number, number]>(floatView.shape);
@@ -133,8 +174,10 @@ expect<number | null>(
   DataFrame.fromMatrixView(floatView, ["score"]).get("score").iat(0),
 );
 expect<number | null>(
-  DataFrame.fromMatrixView({ shape: [2, 2], get: (i, j) => i * j }, ["a", "b"])
-    .row(0).a,
+  DataFrame.fromMatrixView({ shape: [2, 2], get: (i, j) => i * j }, [
+    "a",
+    "b",
+  ]).row(0).a,
 );
 // @ts-expect-error Matrix buffers use floating point values.
 df.toMatrixView(["price"], { dtype: "int32" });
