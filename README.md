@@ -2,7 +2,7 @@
 
 Read a CSV, join it to a price list and calculate sales by region. Use `Series` and `DataFrame` for time series, grouping and statistics with JavaScript arrays, dates and iterables.
 
-Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 20+ · [Quick start](#quick-start) · [Next step](#keep-sql-column-names) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -64,5 +64,9 @@ When prices change, use `mergeAsOf` to [match each sale to the price in effect a
 ## Install the local build
 
 Run `npm pack` here, then `npm install /path/to/pandas-typescript-0.1.0.tgz` in your app. Import the package as `pandas-typescript`.
+
+## Keep SQL column names
+
+The [query result example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#keep-query-columns) builds a DataFrame from column names and rows. Inspect the column names before grouping so the same calculation works across engines.
 
 [Analyze SQL results](GUIDE.md#analyze-sql-results) · [Prepare model features](GUIDE.md#select-features-for-a-model) · [Time series](GUIDE.md#analyze-a-time-series)
