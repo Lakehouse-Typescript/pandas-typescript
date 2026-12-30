@@ -66,6 +66,25 @@ With built sibling checkouts of `numpy-typescript` and `pytorch-typescript`, run
 
 ### Keep missing measurements distinct from zeros
 
+Use `toMaskedMatrix` to send a floating-point buffer and a matching byte mask to NumPy. Each missing observation has a mask byte of `1`. Both buffers belong to the caller. Each measured zero has a mask byte of `0`.
+
+```js
+import np from "numpy-typescript";
+import { DataFrame } from "pandas-typescript";
+
+const trips = new DataFrame({ stops: [0, null, 4], km: [3, 5, null] });
+const features = np.ma.fromView(trips.toMaskedMatrix());
+console.log(features.count(0).tolist()); // [2, 2]
+console.log(features.mean(0).filled(NaN).tolist()); // [2, 4]
+
+const restored = DataFrame.fromMatrixView(features, ["stops", "km"]);
+console.log(restored.values); // [[0, 3], [null, 5], [4, null]]
+```
+
+`fromMatrixView` accepts the packed result directly or reads a logical masked array, including transposed and reversed views. It stores masked cells and NaNs as missing values. Keep exact identifiers in the frame index.
+
+The [masked readings example](examples/masked.mjs) takes a sliced Arrow fixed-size list through NumPy and a labeled frame, then exports one feature as a nullable Arrow column. Install `arrow-typescript`, `numpy-typescript` and `pandas-typescript` together to run it.
+
 Pass `{ naValue: NaN }` when the next step is a numeric imputer. A measured zero stays zero. You can also supply a finite replacement such as `0` when it has the right meaning for that column. The original frame keeps its missing cells.
 
 ```js

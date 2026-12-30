@@ -13,6 +13,20 @@ export interface MatrixReader {
   get(row: number, column: number): number;
 }
 
+/** Row-major values and an equally sized byte mask. One means missing. */
+export interface MaskedMatrixView<
+  T extends Float32Array | Float64Array = Float32Array | Float64Array,
+> extends MatrixView<T> {
+  readonly mask: Uint8Array;
+}
+
+/** NumPy masked arrays carry separate, independently strided views. */
+export interface MaskedMatrixReader {
+  readonly shape: readonly number[];
+  readonly data: MatrixReader;
+  readonly mask: MatrixReader;
+}
+
 export type MatrixViewOptions = {
   dtype?: "float32" | "float64";
   naValue?: number;
@@ -43,6 +57,7 @@ export function packColumns(
   columns: readonly string[],
   source: readonly (readonly unknown[])[],
   { dtype = "float64", naValue }: MatrixViewOptions,
+  mask?: Uint8Array,
 ): MatrixView {
   validateFill(naValue);
   if (dtype !== "float32" && dtype !== "float64")
@@ -61,6 +76,10 @@ export function packColumns(
     const values = source[j],
       name = columns[j];
     for (let i = 0, k = j; i < rows; i++, k += width) {
+      if (mask && values[i] === null) {
+        mask[k] = 1;
+        continue;
+      }
       const value = matrixValue(values[i], name, i, naValue);
       data[k] = value;
       if (single && Math.abs(data[k]) === Infinity)
@@ -72,8 +91,40 @@ export function packColumns(
   return { data, shape: [rows, width] };
 }
 
+function missing(mask: number) {
+  if (mask !== 0 && mask !== 1) {
+    throw new RangeError("Expected a mask with zeros and ones");
+  }
+  return mask === 1;
+}
+
+function isMaskedReader(
+  view: MatrixReader | MatrixView | MaskedMatrixView | MaskedMatrixReader,
+): view is MaskedMatrixReader {
+  return "mask" in view && !(view.mask instanceof Uint8Array);
+}
+
+function maskedReader(view: MaskedMatrixReader, rows: number, width: number) {
+  const { data, mask } = view;
+  for (const part of [data, mask]) {
+    if (
+      !part ||
+      typeof part.get !== "function" ||
+      part.shape?.length !== 2 ||
+      part.shape[0] !== rows ||
+      part.shape[1] !== width
+    ) {
+      throw new TypeError(
+        "Expected matrix values and mask with matching shapes",
+      );
+    }
+  }
+  return (i: number, j: number) =>
+    missing(mask.get(i, j)) ? NaN : data.get(i, j);
+}
+
 export function matrixColumns(
-  view: MatrixReader | MatrixView,
+  view: MatrixReader | MatrixView | MaskedMatrixView | MaskedMatrixReader,
   names: readonly string[],
   indexLength?: number,
 ) {
@@ -87,7 +138,9 @@ export function matrixColumns(
   assertLength(columns.length, width);
   if (indexLength !== undefined) assertLength(indexLength, rows);
   let read: (i: number, j: number) => number;
-  if ("get" in view && typeof view.get === "function") {
+  if (isMaskedReader(view)) {
+    read = maskedReader(view, rows, width);
+  } else if ("get" in view && typeof view.get === "function") {
     read = (i, j) => view.get(i, j);
   } else {
     if (
@@ -103,7 +156,16 @@ export function matrixColumns(
       );
     const { data } = view;
     assertLength(data.length, size);
-    read = (i, j) => data[i * width + j];
+    if ("mask" in view && view.mask instanceof Uint8Array) {
+      const { mask } = view;
+      assertLength(mask.length, size);
+      read = (i, j) => {
+        const k = i * width + j;
+        return missing(mask[k]) ? NaN : data[k];
+      };
+    } else {
+      read = (i, j) => data[i * width + j];
+    }
   }
   // The frame constructor collects these directly into its owned columns.
   const data = Object.fromEntries(

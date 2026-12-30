@@ -52,6 +52,8 @@ import {
   matrixValue,
   packColumns,
   validateFill,
+  type MaskedMatrixReader,
+  type MaskedMatrixView,
   type MatrixReader,
   type MatrixView,
   type MatrixViewOptions,
@@ -231,7 +233,7 @@ export class DataFrame<R extends object = Row> {
   }
   /** Read a rank-2 logical view or a packed row-major matrix into owned columns. */
   static fromMatrixView<K extends string>(
-    view: MatrixReader | MatrixView,
+    view: MatrixReader | MatrixView | MaskedMatrixView | MaskedMatrixReader,
     names: readonly K[],
     options: Omit<FrameOptions, "columns"> = {},
   ): DataFrame<Record<K, number>> {
@@ -322,6 +324,29 @@ export class DataFrame<R extends object = Row> {
       selected.map((name) => this.raw(name)),
       options,
     );
+  }
+  /** Pack numeric features and a separate byte mask for NumPy masked arrays. */
+  toMaskedMatrix(
+    columns: readonly string[] | undefined,
+    options: { dtype: "float32" },
+  ): MaskedMatrixView<Float32Array>;
+  toMaskedMatrix(
+    columns?: readonly string[],
+    options?: { dtype?: "float64" },
+  ): MaskedMatrixView<Float64Array>;
+  toMaskedMatrix(
+    columns?: readonly string[],
+    options?: Pick<MatrixViewOptions, "dtype">,
+  ): MaskedMatrixView;
+  toMaskedMatrix(
+    columns: readonly string[] = this.columns,
+    { dtype }: Pick<MatrixViewOptions, "dtype"> = {},
+  ): MaskedMatrixView {
+    const selected = distinct([...columns]);
+    const source = selected.map((name) => this.raw(name));
+    const mask = new Uint8Array(integer(this.length * selected.length, 0));
+    const values = packColumns(this.length, selected, source, { dtype }, mask);
+    return { ...values, mask };
   }
   raw(c: string) {
     const data = this.#data.get(c);

@@ -183,3 +183,11 @@ expect<number | null>(
 df.toMatrixView(["price"], { dtype: "int32" });
 // @ts-expect-error Matrix readers expose numeric values.
 DataFrame.fromMatrixView({ shape: [1, 1], get: () => "hello" }, ["x"]);
+
+const maskedFeatures = df.toMaskedMatrix(["price"], { dtype: "float32" });
+expect<Uint8Array>(maskedFeatures.mask);
+expect<Float32Array>(maskedFeatures.data);
+expect<Float64Array>(df.toMaskedMatrix().data);
+expect<number | null>(
+  DataFrame.fromMatrixView(maskedFeatures, ["price"]).at(0, "price"),
+);

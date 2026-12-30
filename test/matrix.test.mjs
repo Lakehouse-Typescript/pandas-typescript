@@ -145,3 +145,85 @@ test("import validates the descriptor, labels and values", () => {
     /Length/,
   );
 });
+
+test("masked matrices keep missing measurements separate from valid zeros", () => {
+  const ids = [9007199254740993n, 9007199254740995n, 9007199254740997n];
+  const df = new DataFrame(
+    { a: [0, 1 / 3, null], b: [null, -0, null] },
+    { index: ids },
+  );
+  const packed = df.toMaskedMatrix(["b", "a"], { dtype: "float32" });
+  assert.deepEqual(packed.shape, [3, 2]);
+  assert.deepEqual(packed.data, Float32Array.of(0, 0, -0, 1 / 3, 0, 0));
+  assert.deepEqual(packed.mask, Uint8Array.of(1, 0, 0, 0, 1, 1));
+  packed.data[0] = Infinity;
+  const restored = DataFrame.fromMatrixView(packed, ["b", "a"], { index: ids });
+  packed.mask.fill(0);
+  packed.data.fill(9);
+  assert.deepEqual(restored.values, [
+    [null, 0],
+    [-0, Math.fround(1 / 3)],
+    [null, null],
+  ]);
+  assert.equal(restored.at(ids[0], "b"), null);
+  assert.deepEqual(
+    df.toMaskedMatrix().data,
+    Float64Array.of(0, 0, 1 / 3, -0, 0, 0),
+  );
+  assert.deepEqual(
+    DataFrame.fromMatrixView(df.toMaskedMatrix([]), []).shape,
+    [3, 0],
+  );
+  const empty = new DataFrame({ col: [] }).toMaskedMatrix();
+  assert.deepEqual(DataFrame.fromMatrixView(empty, ["col"]).shape, [0, 1]);
+  assert.throws(
+    () => new DataFrame({ id: ids }).toMaskedMatrix(),
+    /id at row 0/,
+  );
+});
+
+test("masked views read only observed coordinates and validate both layouts", () => {
+  const shape = [2, 2];
+  const calls = [];
+  const reader = {
+    shape,
+    data: {
+      shape,
+      get(i, j) {
+        calls.push([i, j]);
+        return i * 10 + j;
+      },
+    },
+    mask: { shape, get: (i, j) => Number(i === j) },
+  };
+  assert.deepEqual(DataFrame.fromMatrixView(reader, ["x", "y"]).values, [
+    [null, 1],
+    [10, null],
+  ]);
+  assert.deepEqual(calls, [
+    [1, 0],
+    [0, 1],
+  ]);
+  assert.throws(
+    () =>
+      DataFrame.fromMatrixView(
+        {
+          ...reader,
+          mask: { ...reader.mask, shape: [1, 4] },
+        },
+        ["x", "y"],
+      ),
+    /matching shapes/,
+  );
+  const data = new Float32Array(4);
+  for (const mask of [
+    Uint8Array.of(2, 1, 0, 1),
+    new Uint8Array(5),
+    [1, 0, 1, 0],
+  ]) {
+    assert.throws(
+      () => DataFrame.fromMatrixView({ shape, data, mask }, ["x", "y"]),
+      /mask|Length/,
+    );
+  }
+});
