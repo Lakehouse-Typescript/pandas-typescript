@@ -35,5 +35,13 @@ assert.equal(
   means.iat(-1),
   values.slice(-100).reduce((s, v) => s + v, 0) / 100,
 );
+const series = df.get("value");
+const medians = timed("expanding median", () => series.expanding().median());
+assert.equal(medians.iat(-1), series.median());
+const width = Math.floor(n / 2);
+const p95 = timed(`rolling p95 (${width})`, () =>
+  series.rolling(width, { minPeriods: 1 }).quantile(0.95),
+);
+assert.equal(p95.iat(-1), series.tail(width).quantile(0.95));
 const csv = timed("write CSV", () => df.toCSV());
 assert.equal(csv.split("\n").length, n + 2);

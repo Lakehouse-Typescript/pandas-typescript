@@ -186,6 +186,7 @@ for (const [i, { data, right }] of cases.entries()) {
     [0, 1, false],
   ]) {
     const w = width ? s.rolling(width, { minPeriods, center }) : s.expanding();
+    const prefix = width ? "rolling" + width : "expanding";
     for (const op of [
       "sum",
       "count",
@@ -195,8 +196,10 @@ for (const [i, { data, right }] of cases.entries()) {
       "var",
       "std",
       "median",
-    ])
-      check((width ? "rolling" + width : "expanding") + op, w[op]());
+    ]) {
+      check(prefix + op, w[op]());
+    }
+    check(prefix + "p95", w.quantile(0.95));
   }
   for (const keep of ["first", "last", false])
     check("dups" + keep, df.dropDuplicates(["k", "y"], keep));

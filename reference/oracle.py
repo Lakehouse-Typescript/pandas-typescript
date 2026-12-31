@@ -142,8 +142,10 @@ def check(case):
         w = s.rolling(width, min_periods=minimum, center=center)
         for op in ["sum", "count", "mean", "min", "max", "var", "std", "median"]:
             save(f"rolling{width}{op}", getattr(w, op)())
+        save(f"rolling{width}p95", w.quantile(0.95))
     for op in ["sum", "count", "mean", "min", "max", "var", "std", "median"]:
         save("expanding" + op, getattr(s.expanding(), op)())
+    save("expandingp95", s.expanding().quantile(0.95))
     for keep in ["first", "last", False]:
         save("dups" + str(keep).lower(), df.drop_duplicates(["k", "y"], keep=keep))
     save("sort", df.sort_values(["k", "x"], ascending=[True, False], kind="stable"))

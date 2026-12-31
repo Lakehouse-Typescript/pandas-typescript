@@ -42,6 +42,8 @@ Filters, sorting, ranks, minima and maxima compare `bigint` and `number` by nume
 
 Floating-point sums keep small contributions when large values cancel. For example, `new Series([1e16, 1, -1e16]).cumsum().iat(-1)` returns `1`. Grouped, rolling and streaming sums use the same arithmetic, including when groups move to SQLite. Means divide the accumulated value before rounding the result.
 
+Use `latency.rolling(50000, { minPeriods: 1 }).quantile(0.95)` for the 95th percentile of the last 50,000 rows, or `latency.expanding().median()` for the median so far. Both compute exact ranks and skip missing and infinite observations. For numeric data, a window of width `w` uses O(w) extra space and O(log w) amortized work per row.
+
 For exact totals, combine `bigint` values with safe integer numbers. Each group with a `bigint` produces a `bigint` sum or product. Running products and running, rolling and expanding sums use the same precision throughout the series, even when the first wide integer arrives late.
 
 ```js

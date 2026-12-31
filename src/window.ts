@@ -1,24 +1,8 @@
 import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
 import { integer, isna, numeric, numericOrBigint } from "./core.js";
-import { Series } from "./series.js";
-import {
-  exactInteger,
-  type IntegerResult,
-  powerOfTwo,
-  sortedQuantile,
-} from "./stats.js";
-
-// Remove the oldest equal value and insert after existing ties, as in a stable sort.
-function bound(sorted: number[], x: number, after: boolean) {
-  let lo = 0,
-    hi = sorted.length;
-  while (lo < hi) {
-    const mid = lo + Math.floor((hi - lo) / 2);
-    if (sorted[mid] < x || (after && sorted[mid] === x)) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
+import type { Series } from "./series.js";
+import { WindowQuantile } from "./window-quantile.js";
+import { exactInteger, type IntegerResult, powerOfTwo } from "./stats.js";
 
 export interface WindowOptions {
   minPeriods?: number;
@@ -235,30 +219,27 @@ export class Rolling<T = unknown> {
     )
       return this.apply((s) => s.quantile(q));
 
-    const sorted: number[] = [];
+    const window = new WindowQuantile(values.length, this.width, this.offset);
     let start = 0,
-      end = 0,
-      ready = false;
+      end = 0;
     return this.source.map((_, i) => {
       const stop = i + 1 + this.offset;
       const begin = Math.max(0, stop - this.width);
       while (start < begin) {
-        const v = values[start++];
-        if (v == null || !Number.isFinite(+v)) continue;
-        sorted.splice(bound(sorted, +v, false), 1);
+        const row = start++;
+        const v = values[row];
+        if (v != null && Number.isFinite(+v)) {
+          window.remove(row);
+        }
       }
       while (end < stop && end < values.length) {
-        const v = values[end++];
-        if (v == null || !Number.isFinite(+v)) continue;
-        if (ready) sorted.splice(bound(sorted, +v, true), 0, +v);
-        else sorted.push(+v);
+        const row = end++;
+        const v = values[row];
+        if (v != null && Number.isFinite(+v)) {
+          window.add(row, +v);
+        }
       }
-      // Sort the initial window once, before the first lookup or removal.
-      if (!ready && (sorted.length >= this.minimum || stop >= this.width)) {
-        sorted.sort((a, b) => a - b);
-        ready = true;
-      }
-      return sorted.length < this.minimum ? null : sortedQuantile(sorted, q);
+      return window.result(q, this.minimum);
     });
   }
   apply(fn: (window: Series) => number | null) {

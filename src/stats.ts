@@ -55,12 +55,28 @@ export function sortedQuantile(
     b = sorted[Math.ceil(p)];
   if (a === b || interpolation === "lower") return a;
   if (interpolation === "higher") return b;
-  if (interpolation === "midpoint") return a / 2 + b / 2;
+  if (interpolation === "midpoint") return midpoint(a, b);
   if (interpolation === "nearest")
     return p - i === 0.5 ? (i % 2 ? b : a) : sorted[Math.round(p)];
-  const fraction = p - i;
-  if (Number.isFinite(a) && Number.isFinite(b) && !Number.isFinite(b - a))
-    return a * (1 - fraction) + b * fraction;
+  return linearQuantile(a, b, p - i);
+}
+function midpoint(a: number, b: number) {
+  // Add first to retain cancellation and round subnormals only once.
+  const sum = a + b;
+  return Number.isFinite(sum) ? sum / 2 : a / 2 + b / 2;
+}
+export function linearQuantile(a: number, b: number, fraction: number) {
+  if (a === b) {
+    return a;
+  }
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    if (fraction === 0.5) {
+      return midpoint(a, b);
+    }
+    if (!Number.isFinite(b - a)) {
+      return a * (1 - fraction) + b * fraction;
+    }
+  }
   return a + (b - a) * fraction;
 }
 function magnitude(values: readonly unknown[]) {
