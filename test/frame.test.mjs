@@ -244,6 +244,22 @@ test("single-column grouping and joins preserve typed keys and match by value", 
     /Right keys/,
   );
 });
+test("inferred and projected columns materialize sparse row gaps as nulls", () => {
+  const rows = new Array(5);
+  rows[1] = { key: "tea" };
+  rows[3] = { qty: 2, key: null };
+  const index = ["a", "b", "c", "d", "e"];
+  for (const columns of [undefined, ["key", "qty"]]) {
+    const frame = DataFrame.fromRecords(rows, { columns, index });
+    assert.deepEqual(frame.columns, ["key", "qty"]);
+    assert.deepEqual(frame.raw("key"), [null, "tea", null, null, null]);
+    assert.deepEqual(frame.raw("qty"), [null, null, null, 2, null]);
+    assert.deepEqual(frame.row(0), { key: null, qty: null });
+    assert.deepEqual(frame.dropDuplicates().index, ["a", "b", "d"]);
+  }
+  assert.deepEqual(new DataFrame(new Array(3)).shape, [3, 0]);
+  assert.throws(() => new DataFrame([undefined]), /row records/);
+});
 test("single-column keys include gaps in sparse record arrays", () => {
   const rows = [{ k: 1 }, , { k: 2 }];
   const frame = new DataFrame(rows, { columns: ["k"] });

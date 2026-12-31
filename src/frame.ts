@@ -107,9 +107,25 @@ type Unwrap<T> = T extends (...args: never[]) => infer U
 
 function recordColumns(rows: readonly object[]) {
   const names = new Set<string>();
-  for (const row of rows)
-    for (const name of Object.keys(row)) names.add(name);
+  rows.forEach((row) => {
+    for (const name of Object.keys(row)) {
+      names.add(name);
+    }
+  });
   return [...names];
+}
+
+function recordValues(rows: readonly object[], name: string) {
+  // Column discovery skips gaps, but each gap still needs a cell at its position.
+  const values = new Array<unknown>(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    values[i] =
+      row !== undefined && Object.hasOwn(row, name)
+        ? clean((row as Row)[name])
+        : null;
+  }
+  return values;
 }
 
 export class DataFrame<R extends object = Row> {
@@ -175,12 +191,11 @@ export class DataFrame<R extends object = Row> {
       throw new Error("Index level count mismatch");
     for (const c of this.columns) {
       let values: readonly unknown[];
-      if (rows)
-        values = rows.map((r) =>
-          Object.hasOwn(r, c) ? clean((r as Row)[c]) : null,
-        );
-      else if (!Object.hasOwn(source, c)) values = Array(n).fill(null);
-      else {
+      if (rows) {
+        values = recordValues(rows, c);
+      } else if (!Object.hasOwn(source, c)) {
+        values = Array(n).fill(null);
+      } else {
         const col = source[c];
         assertLength(col instanceof Series ? n : col.length, n);
         values =
