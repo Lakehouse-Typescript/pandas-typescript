@@ -90,6 +90,47 @@ test("non-finite observations keep their distinct reduction and window semantics
   );
 });
 
+test("exponential means stay finite and keep decaying after large inputs", () => {
+  for (const scale of [2 ** 1023, -(2 ** 1023)]) {
+    // The numerator overflows even though the weighted mean fits. The
+    // repeated observations must still accumulate weight before the gap.
+    const values = [1.75, 1.75, null, 1.5, -1.75, 0];
+    const scaled = new Series(
+      values.map((x) => (x === null ? null : x * scale)),
+    );
+    for (const adjust of [true, false]) {
+      for (const ignoreNA of [true, false]) {
+        const options = { alpha: 0.25, adjust, ignoreNA, minPeriods: 2 };
+        const expected = new Series(values).ewm(options).mean();
+        assert.deepEqual(
+          scaled.ewm(options).mean().values,
+          expected.values.map((x) => (x === null ? null : x * scale)),
+        );
+      }
+    }
+  }
+});
+
+test("exponential means preserve constants and round tiny inputs after weighting", () => {
+  for (const adjust of [true, false]) {
+    const options = { alpha: 0.5, adjust };
+    for (const x of [max, -max, tiny, -tiny]) {
+      const s = new Series([x, x, x]);
+      assert.deepEqual(s.ewm(options).mean().values, s.values);
+    }
+    assert.equal(
+      new Series([tiny, 2 * tiny]).ewm(options).mean().iat(1),
+      2 * tiny,
+    );
+  }
+});
+
+test("exponential means stay between adjacent observations", () => {
+  const high = 1 + Number.EPSILON;
+  const s = new Series([1, high]);
+  assert.equal(s.ewm({ alpha: 0.668 }).mean().iat(1), high);
+});
+
 test("group totals survive one-row batches and SQLite eviction", async () => {
   const [major, minor] = process.versions.node.split(".").map(Number);
   const sqlite =

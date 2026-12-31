@@ -253,6 +253,23 @@ export class Rolling<T = unknown> {
   }
 }
 
+function weightedMean(a: number, wa: number, b: number, wb: number) {
+  if (wa === 0 || a === b) {
+    return b;
+  }
+  const total = wa + wb;
+  let mean = (wa * a + wb * b) / total;
+  const size = Math.max(Math.abs(a), Math.abs(b));
+  if (!Number.isFinite(mean) || size < 2 ** -1022) {
+    // The numerator can overflow, or subnormal inputs can round to zero
+    // before division. Scale by a power of two to keep the weights intact.
+    const scale = powerOfTwo(size);
+    mean = ((wa * (a / scale) + wb * (b / scale)) / total) * scale;
+  }
+  // Rounding the products and the denominator can overshoot an endpoint.
+  return Math.min(Math.max(a, b), Math.max(Math.min(a, b), mean));
+}
+
 export type EWMOptions = {
   alpha?: number;
   span?: number;
@@ -297,7 +314,7 @@ export class ExponentialWindow {
       if (count && (valid || !ignoreNA)) weight *= 1 - this.alpha;
       if (valid) {
         const x = numeric(v);
-        value = count === 0 ? x : (weight * value + next * x) / (weight + next);
+        value = count === 0 ? x : weightedMean(value, weight, x, next);
         weight = adjust && count ? weight + next : 1;
         count++;
       }
