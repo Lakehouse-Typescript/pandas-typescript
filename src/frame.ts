@@ -47,7 +47,7 @@ import {
 } from "./reshape.js";
 import { writeCSV, type CSVWriteOptions } from "./io.js";
 import { covariance, type Reduction, type ReduceOptions } from "./stats.js";
-import type { WindowOptions } from "./window.js";
+import { frameWindow, type WindowOptions } from "./window.js";
 import {
   matrixColumns,
   matrixValue,
@@ -760,19 +760,10 @@ export class DataFrame<R extends object = Row> {
     return this.transform((s) => s.cumsum());
   }
   rolling(window: number, opts?: WindowOptions) {
-    const run = (
-      op: "sum" | "mean" | "min" | "max" | "std" | "var" | "count" | "median",
-    ) => this.transform((s) => s.rolling(window, opts)[op]());
-    return {
-      sum: () => run("sum"),
-      mean: () => run("mean"),
-      min: () => run("min"),
-      max: () => run("max"),
-      std: () => run("std"),
-      var: () => run("var"),
-      count: () => run("count"),
-      median: () => run("median"),
-    };
+    return frameWindow(this, (s) => s.rolling(window, opts));
+  }
+  expanding(minPeriods = 1) {
+    return frameWindow(this, (s) => s.expanding(minPeriods));
   }
   add(other: Operand | bigint): DataFrame {
     return binaryFrame(this, other, "add");

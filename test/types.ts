@@ -41,6 +41,17 @@ expect<number | null>(
 );
 expect<Date | null>(toDatetime(["2020-01-01"]).iat(0));
 expect<number | null>(new Series([1, 2]).rolling(2).mean().iat(0));
+const measures = df.select(["units", "price"]);
+expect<number | null>(measures.rolling(2).var(0).at(1, "units"));
+expect<number | null>(measures.expanding(2).std(0).at(1, "price"));
+expect<number | null>(measures.rolling(2).quantile(0.95).get("price").iat(1));
+const balances = new DataFrame({ cents: [1n, 2n], quantity: [1, 2] });
+expect<bigint | null>(balances.expanding().max().at(0, "cents"));
+expect<number | null>(balances.expanding().sum().at(0, "quantity"));
+// @ts-expect-error Window results keep only the selected columns.
+measures.expanding().quantile(0.5).get("sku");
+// @ts-expect-error Degrees of freedom must be numeric.
+measures.rolling(2).std("0");
 expect<Series>(concat([df.get("sku"), df.get("sku")]));
 expect<DataFrame>(concat([rows, df]));
 expect<DataFrame>(merge(df, rows, { leftOn: "sku", rightOn: "y" }));

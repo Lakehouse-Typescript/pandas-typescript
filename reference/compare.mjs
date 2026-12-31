@@ -177,6 +177,7 @@ for (const [i, { data, right }] of cases.entries()) {
     check(op, s[op]());
   for (const method of ["average", "min", "max", "first", "dense"])
     check("rank" + method, s.rank({ method, pct: true, ascending: false }));
+  const numeric = df.select(["x", "y"]);
   for (const [width, minPeriods, center] of [
     [1, 1, false],
     [2, 0, true],
@@ -200,6 +201,12 @@ for (const [i, { data, right }] of cases.entries()) {
       check(prefix + op, w[op]());
     }
     check(prefix + "p95", w.quantile(0.95));
+    const frame = width
+      ? numeric.rolling(width, { minPeriods, center })
+      : numeric.expanding(2);
+    check(prefix + "FrameVar", frame.var(0));
+    check(prefix + "FrameStd", frame.std(0));
+    check(prefix + "FrameP95", frame.quantile(0.95));
   }
   for (const keep of ["first", "last", false])
     check("dups" + keep, df.dropDuplicates(["k", "y"], keep));

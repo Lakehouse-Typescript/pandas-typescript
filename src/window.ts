@@ -1,5 +1,6 @@
 import { addFloat, floatResult, type FloatSum } from "./float-sum.js";
 import { integer, isna, numeric, numericOrBigint } from "./core.js";
+import type { DataFrame } from "./frame.js";
 import type { Series } from "./series.js";
 import { WindowQuantile } from "./window-quantile.js";
 import { exactInteger, type IntegerResult, powerOfTwo } from "./stats.js";
@@ -251,6 +252,28 @@ export class Rolling<T = unknown> {
       return s.count() >= this.minimum ? fn(s) : null;
     });
   }
+}
+
+export function frameWindow<R extends object>(
+  frame: DataFrame<R>,
+  create: (column: Series) => Rolling,
+) {
+  type Numbers = { [K in keyof R]: number };
+  type Extrema = { [K in keyof R]: IntegerResult<R[K]> };
+  type Totals = { [K in keyof R]: IntegerResult<R[K]> | 0 };
+  const run = <Result extends object = Numbers>(fn: (w: Rolling) => Series) =>
+    frame.transform((s) => fn(create(s))) as DataFrame<Result>;
+  return {
+    sum: () => run<Totals>((w) => w.sum()),
+    mean: () => run((w) => w.mean()),
+    min: () => run<Extrema>((w) => w.min()),
+    max: () => run<Extrema>((w) => w.max()),
+    std: (ddof?: number) => run((w) => w.std(ddof)),
+    var: (ddof?: number) => run((w) => w.var(ddof)),
+    count: () => run((w) => w.count()),
+    median: () => run((w) => w.median()),
+    quantile: (q: number) => run((w) => w.quantile(q)),
+  };
 }
 
 function weightedMean(a: number, wa: number, b: number, wb: number) {

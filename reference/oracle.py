@@ -132,6 +132,13 @@ def check(case):
         save(op, getattr(s, op)())
     for method in ["average", "min", "max", "first", "dense"]:
         save("rank" + method, s.rank(method=method, pct=True, ascending=False))
+    numeric = df[["x", "y"]]
+
+    def save_frame_window(prefix, frame):
+        save(prefix + "FrameVar", frame.var(ddof=0))
+        save(prefix + "FrameStd", frame.std(ddof=0))
+        save(prefix + "FrameP95", frame.quantile(0.95))
+
     for width, minimum, center in [
         (1, 1, False),
         (2, 0, True),
@@ -143,9 +150,13 @@ def check(case):
         for op in ["sum", "count", "mean", "min", "max", "var", "std", "median"]:
             save(f"rolling{width}{op}", getattr(w, op)())
         save(f"rolling{width}p95", w.quantile(0.95))
+        save_frame_window(
+            f"rolling{width}", numeric.rolling(width, min_periods=minimum, center=center)
+        )
     for op in ["sum", "count", "mean", "min", "max", "var", "std", "median"]:
         save("expanding" + op, getattr(s.expanding(), op)())
     save("expandingp95", s.expanding().quantile(0.95))
+    save_frame_window("expanding", numeric.expanding(2))
     for keep in ["first", "last", False]:
         save("dups" + str(keep).lower(), df.drop_duplicates(["k", "y"], keep=keep))
     save("sort", df.sort_values(["k", "x"], ascending=[True, False], kind="stable"))
