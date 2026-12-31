@@ -158,6 +158,53 @@ test("group and row iteration preserve labels and ordered values", () => {
   assert.throws(() => groups.transform("a", (s) => s.head(1)), /length/);
   assert.throws(() => groups.getGroup("missing"), /Unknown/);
 });
+test("group transforms align sorted running totals to the original orders", () => {
+  const orders = new DataFrame(
+    { team: ["x", "y", "x", null, "y"], sales: [90, 80, 10, 7, 20] },
+    { index: ["a", "b", "c", "d", "e"], indexName: "order" },
+  );
+  const totals = orders
+    .groupBy("team")
+    .transform("sales", (s) => s.sortValues().cumsum());
+  assert.deepEqual(totals.values, [100, 100, 10, null, 20]);
+  assert.deepEqual(totals.index, orders.index);
+  assert.equal(totals.indexName, "order");
+  assert.equal(totals.name, "sales");
+});
+test("group transforms match labels within each group and leave absent labels null", () => {
+  const groups = new DataFrame(
+    { team: ["x", "y", "x", "y"], sales: [90, 80, 10, 20] },
+    { index: [1, 1, 1n, 2] },
+  ).groupBy("team");
+  assert.deepEqual(
+    groups.transform("sales", (s) => s.sortValues().cumsum()).values,
+    [100, 100, 10, 20],
+  );
+  assert.deepEqual(
+    groups.transform("sales", (s) => new Series(s.values, { index: [2, 1] }))
+      .values,
+    [10, 20, null, 80],
+  );
+});
+test("group transforms only reindex unambiguous results with repeated labels", () => {
+  const groups = new DataFrame(
+    { team: ["x", "x", "x"], sales: [3, 1, 2] },
+    { index: ["a", "a", "b"] },
+  ).groupBy("team");
+  assert.deepEqual(
+    groups.transform("sales", (s) => s.mul(2)).values,
+    [6, 2, 4],
+  );
+  const prices = new Series([10, 20, 30], { index: ["a", "b", "c"] });
+  assert.deepEqual(
+    groups.transform("sales", () => prices).values,
+    [10, 10, 20],
+  );
+  assert.throws(
+    () => groups.transform("sales", (s) => s.sortValues()),
+    /duplicate labels/,
+  );
+});
 test("date and string accessors compose across nullable inputs", () => {
   const s = new Series(["ab.c", null, "ba.a"]);
   assert.deepEqual(s.str.upper().values, ["AB.C", null, "BA.A"]);

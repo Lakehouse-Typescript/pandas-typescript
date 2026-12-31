@@ -235,6 +235,10 @@ for (const [i, { data, right }] of cases.entries()) {
           .resetIndex(),
       );
       check("transform" + suffix, g.transform("x", "mean"));
+      check(
+        "transformSorted" + suffix,
+        g.transform("x", (group) => group.sortValues().cumsum()),
+      );
       check("cumcount" + suffix, g.cumcount());
       check(
         "multi" + suffix,

@@ -181,6 +181,10 @@ def check(case):
                 ).reset_index(),
             )
             save("transform" + suffix, g["x"].transform("mean"))
+            save(
+                "transformSorted" + suffix,
+                g["x"].transform(lambda group: group.sort_values(kind="stable").cumsum()),
+            )
             save("cumcount" + suffix, g.cumcount())
             save(
                 "multi" + suffix,

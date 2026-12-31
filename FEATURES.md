@@ -77,7 +77,9 @@ const summary = orders.groupBy(["region", "sku"]).agg({
 });
 ```
 
-Each aggregation has a flat output name, such as `units_sum` or `typical`. A callback receives a Series. `transform(column, operation)` returns a Series aligned to the input rows. `size()` returns a frame with a size column. Groups support iteration, `getGroup`, `head`, `tail`, `filter`, `apply`, and `cumcount`.
+Each aggregation has a flat output name, such as `units_sum` or `typical`. A callback receives a Series. `size()` returns a frame with a size column. Groups support iteration, `getGroup`, `head`, `tail`, `filter`, `apply`, and `cumcount`.
+
+`transform(column, operation)` returns a Series in the original row order. A scalar result repeats across the group. A returned Series must have the group's length. Values match by row label within the group, so `orders.groupBy("region").transform("units", s => s.sortValues().cumsum())` assigns each running total to the order that produced it. Missing labels yield null. A result with duplicate labels must keep the original index order.
 
 | Operation                             | Behavior                                                                                                                                                                                                                   |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -2,6 +2,7 @@ import {
   buckets,
   compare,
   distinct,
+  equal,
   integer,
   isna,
   key,
@@ -171,11 +172,25 @@ export class GroupBy<R extends object = Row> {
     const out = Array<unknown>(this.frame.length).fill(null);
     for (const g of this.groups) {
       const v = this.run(column, op, g.positions);
-      if (v instanceof Series && v.length !== g.positions.length)
+      if (!(v instanceof Series)) {
+        for (const p of g.positions) {
+          out[p] = v;
+        }
+        continue;
+      }
+      if (v.length !== g.positions.length) {
         throw new RangeError("Transform length mismatch");
-      g.positions.forEach(
-        (p, j) => (out[p] = v instanceof Series ? v.values[j] : v),
+      }
+      // Only build a new index when the callback changed the group's labels or order.
+      const aligned = g.positions.every((p, j) =>
+        equal(this.frame.index[p], v.index[j]),
       );
+      const values = aligned
+        ? v.values
+        : v.reindex(g.positions.map((p) => this.frame.index[p])).values;
+      g.positions.forEach((p, j) => {
+        out[p] = values[j];
+      });
     }
     return new Series(out, {
       index: this.frame.index,
