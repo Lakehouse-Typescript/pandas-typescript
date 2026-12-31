@@ -4,10 +4,12 @@ import {
   clean,
   compare,
   distinct,
+  duplicatedRows,
   duplicates,
   equal,
   integer,
   isna,
+  keptPositions,
   label,
   lookup,
   makeIndex,
@@ -626,18 +628,18 @@ export class DataFrame<R extends object = Row> {
       ),
     );
   }
-  duplicated(subset: Names = this.columns, keep: Keep = "first") {
+  private duplicateMask(subset: Names, keep: Keep) {
     const cols = names(subset).map((c) => this.raw(c));
-    return new Series(
-      duplicates(
-        range(this.length).map((i) => cols.map((c) => c[i])),
-        keep,
-      ),
-      { index: this.index },
-    );
+    return duplicatedRows(this.length, cols, keep);
+  }
+  duplicated(subset: Names = this.columns, keep: Keep = "first") {
+    return new Series(this.duplicateMask(subset, keep), {
+      index: this.index,
+      indexName: this.indexName,
+    });
   }
   dropDuplicates(subset: Names = this.columns, keep: Keep = "first") {
-    return this.filter(this.duplicated(subset, keep).map((v) => !v));
+    return this.take(keptPositions(this.duplicateMask(subset, keep)));
   }
   drop_duplicates(subset?: Names, keep?: Keep) {
     return this.dropDuplicates(subset, keep);

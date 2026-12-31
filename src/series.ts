@@ -11,6 +11,7 @@ import {
   equalValues,
   integer,
   isna,
+  keptPositions,
   key,
   lookup,
   makeIndex,
@@ -278,8 +279,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return new Series(duplicates(this.values, keep), this.options());
   }
   dropDuplicates(keep: Keep = "first") {
-    const d = duplicates(this.values, keep);
-    return this.filter((_, i) => !d[i]);
+    return this.take(keptPositions(duplicates(this.values, keep)));
   }
   drop_duplicates(keep?: Keep) {
     return this.dropDuplicates(keep);

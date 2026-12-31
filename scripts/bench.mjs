@@ -21,6 +21,13 @@ const df = timed(
   "construct",
   () => new DataFrame({ key: keys, value: values }),
 );
+const ids = new DataFrame({ id: df.index });
+const flags = timed("flag unique IDs", () => ids.duplicated("id"));
+assert.equal(flags.values.some(Boolean), false);
+const latest = timed("last row per value", () =>
+  df.dropDuplicates("value", "last"),
+);
+assert.deepEqual(latest.index, df.index.slice(-1000));
 const grouped = timed("group by 100 keys", () => df.groupBy("key").sum());
 assert.equal(grouped.get("value").sum(), total);
 const merged = timed("many-to-one join", () =>

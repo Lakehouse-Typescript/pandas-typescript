@@ -42,6 +42,8 @@ revenue.sum(); // 18014398509482001n
 
 Filters, sorting, ranks, minima and maxima compare `bigint` and `number` by numeric value. For example, `ids.gt(0)` selects positive SQL integer IDs, and `ids.eq(5)` matches both `5` and `5n`. Use a bigint literal such as `9007199254740993n` for an exact 64-bit threshold. Index labels, join keys and group keys keep `5` and `5n` distinct.
 
+Use `orders.duplicated("id")` to flag repeated IDs or `orders.dropDuplicates(["shop", "id"], "last")` to keep the last row for each pair in input order. The default `"first"` keeps the first occurrence. Pass `false` to remove every occurrence of repeated keys. Missing keys match each other, and `5` and `5n` stay distinct. Duplicate checks store one row position per distinct key.
+
 ## Summaries and windows
 
 Floating-point sums keep small contributions when large values cancel. For example, `new Series([1e16, 1, -1e16]).cumsum().iat(-1)` returns `1`. Grouped, rolling and streaming sums use the same arithmetic, including when groups move to SQLite. Means divide the accumulated value before rounding the result.

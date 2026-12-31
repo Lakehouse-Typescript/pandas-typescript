@@ -102,19 +102,15 @@ export function makeIndex(
   return Object.freeze(index.map(label));
 }
 // Length prefixes keep arbitrary strings and tuple boundaries distinct.
+function keyPart(value: unknown): string {
+  const k = key(value);
+  return k.length + ":" + k;
+}
+
 export function key(v: unknown): string {
   if (isna(v)) return "n";
   if (v instanceof Date) return "d" + v.getTime();
-  if (Array.isArray(v))
-    return (
-      "a" +
-      v
-        .map((x) => {
-          const k = key(x);
-          return k.length + ":" + k;
-        })
-        .join("")
-    );
+  if (Array.isArray(v)) return "a" + v.map(keyPart).join("");
   switch (typeof v) {
     case "string":
       return "s" + v;
@@ -284,15 +280,73 @@ export function buckets(values: readonly unknown[]) {
   }
   return map;
 }
-export function duplicates(values: readonly unknown[], keep: Keep = "first") {
-  const out = values.map(() => false);
-  for (const group of buckets(values).values()) {
-    if (group.length < 2) continue;
-    const saved =
-      keep === false ? -1 : keep === "last" ? group.at(-1) : group[0];
-    for (const i of group) out[i] = i !== saved;
+function duplicateMask(
+  length: number,
+  keyAt: (i: number) => unknown,
+  keep: Keep,
+) {
+  // Scanning backwards for "last" lets us retain just one position per key.
+  // With keep=false the second hit also marks the original row.
+  const seen = new Map<unknown, number>();
+  const out = new Array<boolean>(length);
+  for (let j = 0; j < length; j++) {
+    const i = keep === "last" ? length - 1 - j : j;
+    const k = keyAt(i);
+    const first = seen.get(k);
+    out[i] = first !== undefined;
+    if (first === undefined) {
+      seen.set(k, i);
+    } else if (keep === false) {
+      out[first] = true;
+    }
   }
   return out;
+}
+
+export function duplicates(values: readonly unknown[], keep: Keep = "first") {
+  // Use native Map keys for primitive columns. When dates or tuples occur,
+  // encode the entire column so literal strings cannot collide with them.
+  const encode = values.some(
+    (v) =>
+      (v !== null && typeof v === "object") ||
+      typeof v === "function" ||
+      typeof v === "symbol",
+  )
+    ? key
+    : clean;
+  return duplicateMask(values.length, (i) => encode(values[i]), keep);
+}
+
+export function duplicatedRows(
+  length: number,
+  columns: readonly (readonly unknown[])[],
+  keep: Keep,
+) {
+  if (columns.length === 1) {
+    return duplicates(columns[0], keep);
+  }
+  // Build each composite key directly from the columns, without a row tuple.
+  return duplicateMask(
+    length,
+    (i) => {
+      let k = "";
+      for (const column of columns) {
+        k += keyPart(column[i]);
+      }
+      return k;
+    },
+    keep,
+  );
+}
+
+export function keptPositions(duplicates: readonly boolean[]) {
+  const positions: number[] = [];
+  for (let i = 0; i < duplicates.length; i++) {
+    if (!duplicates[i]) {
+      positions.push(i);
+    }
+  }
+  return positions;
 }
 export function sameIndex(a: readonly Label[], b: readonly Label[]) {
   return a.length === b.length && a.every((v, i) => equal(v, b[i]));
