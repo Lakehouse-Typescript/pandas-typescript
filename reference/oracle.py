@@ -197,6 +197,11 @@ def check(case):
                 right, on=None if how == "cross" else "k", how=how, indicator=True
             ),
         )
+    for how in ["left_anti", "right_anti"]:
+        save(
+            "sorted" + how,
+            df.merge(right, on="k", how=how, sort=True, indicator=True),
+        )
     save("concat", pd.concat([df, right]))
     save(
         "pivot",

@@ -95,6 +95,17 @@ Each aggregation has a flat output name, such as `units_sum` or `typical`. A cal
 | `transpose`, `T`, `explode`           | Swap axes using stringified row labels, or expand an array-valued column into rows.                                                                                                                                        |
 | `factorize`, `getDummies`, `crosstab` | Produce category codes and uniques, boolean indicators, and frequency tables with optional normalization.                                                                                                                  |
 
+### Check merge keys
+
+Use `orders.merge(prices, { on: "sku", validate: "m:1" })` to catch duplicate prices before they multiply order rows. The check covers the entire price list, including SKUs without orders. Repeated null keys also count as duplicates.
+
+- `"1:1"` or `"one_to_one"` checks both sides.
+- `"1:m"` or `"one_to_many"` checks the left side.
+- `"m:1"` or `"many_to_one"` checks the right side.
+- `"m:m"` or `"many_to_many"` allows repeats on both sides. This is the default.
+
+Other values throw a `TypeError`. For `left_anti` and `right_anti`, the result keeps the row numbers of the corresponding left or right join. With `sort: true`, those numbers refer to the sorted join.
+
 ### Match a price at the time of an order
 
 Sort both frames by time across all products. The default backward search picks the latest price in effect for each SKU. The first tea order keeps its original price through a later change.

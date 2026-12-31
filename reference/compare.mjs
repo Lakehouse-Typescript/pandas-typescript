@@ -271,6 +271,12 @@ for (const [i, { data, right }] of cases.entries()) {
         indicator: true,
       }),
     );
+  for (const how of ["left_anti", "right_anti"]) {
+    check(
+      "sorted" + how,
+      df.merge(r, { how, on: "k", sort: true, indicator: true }),
+    );
+  }
   check("concat", concat([df, r]));
   check(
     "pivot",
