@@ -118,6 +118,8 @@ priced.get("price").toArray(); // [5, null, 7]
 - Use `by` for one or more matching columns, or `leftBy` and `rightBy` for different names. Group keys follow the same typed equality as `merge`. Set `suffixes` to name overlapping columns.
 - Choose `direction: "forward"` for the first matching row at or after the observation, or `"nearest"` for the closest row. Ties favor the backward match. Backward selects the last duplicate, forward the first. Use `allowExactMatches: false` for strict time comparisons.
 
+With `leftIndex: true` and `rightOn`, a fully matched join keeps the matched timestamps in the right column. If any row is unmatched, pandas uses the left index for the entire shared time column. To keep both timestamps even when matches are missing, use separate columns with distinct `leftOn` and `rightOn` names.
+
 ## Arrow and Parquet batches
 
 Use `fromBatches` with Arrow record batches or Parquet column batches. Each frame owns its column arrays, keeps nulls and bigint IDs, and continues the row index across batches. The iterator reads one input batch at a time. Set `batchRows` on both the reader and the frame iterator to control memory use. The default frame limit is 8192 rows.

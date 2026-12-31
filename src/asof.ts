@@ -198,9 +198,10 @@ export function mergeAsOf(
 
   const data = left.columns.map((c) => left.raw(c));
   const indexName = left.indexNames[0];
-  // Pandas coalesces an index with a right time column when they share
-  // the join key. With grouping, the index may supply a separate key.
-  const coalesceTime = leftIndex && (la.length === 0 || indexName === b);
+  // Pandas fills a shared time column from the left index only when a
+  // match is missing. Otherwise each timestamp belongs to the matched row.
+  const coalesceTime =
+    leftIndex && (la.length === 0 || indexName === b) && matches.includes(-1);
   for (const c of rc) {
     if (coalesceTime && c === b && !left.columns.includes(c)) {
       data.push(leftValues);

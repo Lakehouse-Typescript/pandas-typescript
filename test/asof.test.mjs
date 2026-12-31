@@ -133,6 +133,36 @@ test("index matches preserve left labels and names even for repeated observation
   }
 });
 
+test("fully matched index joins retain the right timestamps, including repeated matches", () => {
+  for (const time of [Number, BigInt, (t) => new Date(t)]) {
+    const index = [2, 3, 5].map(time);
+    const quotes = new DataFrame({
+      t: [1, 4, 6].map(time),
+      shop: ["a", "a", "a"],
+      price: [10, 40, 60],
+    });
+    for (const by of [undefined, "shop"]) {
+      const orders = new DataFrame(
+        { shop: ["a", "a", "a"] },
+        { index, indexName: by && "t" },
+      );
+      const keys = { leftIndex: true, rightOn: "t", by };
+      const result = orders.mergeAsOf(quotes, keys);
+      assert.deepEqual(result.index, index);
+      assert.deepEqual(result.raw("t"), [1, 1, 4].map(time));
+      assert.deepEqual(result.raw("price"), [10, 10, 40]);
+      assert.deepEqual(
+        orders.mergeAsOf(quotes, { ...keys, direction: "forward" }).raw("t"),
+        [4, 4, 6].map(time),
+      );
+      // One unmatched row makes pandas use the left key for this column.
+      const limited = orders.mergeAsOf(quotes, { ...keys, tolerance: 1 });
+      assert.deepEqual(limited.raw("t"), index);
+      assert.deepEqual(limited.raw("price"), [10, null, 40]);
+    }
+  }
+});
+
 test("a mixed index and column join exposes the observation time alongside grouped matches", () => {
   const x = { x: [10, 20, 30], shop: [1, 1, 1] };
   const index = [0, 5, 7];
