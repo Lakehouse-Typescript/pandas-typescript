@@ -204,6 +204,10 @@ for (const [i, { data, right }] of cases.entries()) {
   for (const keep of ["first", "last", false])
     check("dups" + keep, df.dropDuplicates(["k", "y"], keep));
   check("sort", df.sortValues(["k", "x"], { ascending: [true, false] }));
+  for (const op of ["nlargest", "nsmallest"]) {
+    check("series" + op, s[op](3));
+    check("frame" + op, df[op](3, ["x", "y"]));
+  }
   check("dropna", df.dropna({ subset: ["x", "y"], how: "all" }));
   check("melt", df.melt({ idVars: "k", ignoreIndex: false }));
   for (const dropna of [true, false])

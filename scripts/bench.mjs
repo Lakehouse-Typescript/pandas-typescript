@@ -36,6 +36,12 @@ assert.equal(
   values.slice(-100).reduce((s, v) => s + v, 0) / 100,
 );
 const series = df.get("value");
+const top = timed("10 largest rows", () => df.nlargest(10, "value"));
+assert.equal(top.length, 10);
+assert.equal(top.index[0], Math.min(n, 1000) - 1);
+const bottom = timed("10 smallest values", () => series.nsmallest(10));
+assert.equal(bottom.length, 10);
+assert.equal(bottom.index[0], 0);
 const medians = timed("expanding median", () => series.expanding().median());
 assert.equal(medians.iat(-1), series.median());
 const width = Math.floor(n / 2);

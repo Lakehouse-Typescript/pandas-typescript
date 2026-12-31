@@ -169,6 +169,57 @@ export function equalValues(a: unknown, b: unknown) {
   return equal(a, b);
 }
 
+/** The first n positions of a stable sort, without moving any column data. */
+export function orderedPositions(
+  length: number,
+  n: number,
+  compareRows: (i: number, j: number) => number,
+) {
+  integer(n, 0);
+  if (n === 0) {
+    return [];
+  }
+  // For large results, let the native stable sort order the positions once.
+  if (n >= length / 4) {
+    const rows = range(length).sort(compareRows);
+    rows.length = Math.min(n, length);
+    return rows;
+  }
+
+  // Seed from the better end so a sorted input in either direction doesn't
+  // replace the root on every row. The other rows are still all examined.
+  const fromEnd = compareRows(0, length - 1) > 0;
+  const start = fromEnd ? length - n : 0;
+  const rows = Array.from({ length: n }, (_, i) => start + i);
+  // Keep the worst retained row at the root. A tie goes to the earlier row,
+  // even when a later row entered the heap first.
+  const order = (i: number, j: number) => compareRows(i, j) || i - j;
+  function siftDown(i: number, row: number) {
+    while (2 * i + 1 < n) {
+      let child = 2 * i + 1;
+      if (child + 1 < n && order(rows[child + 1], rows[child]) > 0) {
+        child++;
+      }
+      if (order(row, rows[child]) >= 0) {
+        break;
+      }
+      rows[i] = rows[child];
+      i = child;
+    }
+    rows[i] = row;
+  }
+  for (let i = Math.floor(n / 2) - 1; i >= 0; i--) {
+    siftDown(i, rows[i]);
+  }
+  const stop = fromEnd ? start : length;
+  for (let i = fromEnd ? 0 : n; i < stop; i++) {
+    if (order(i, rows[0]) < 0) {
+      siftDown(0, i);
+    }
+  }
+  return rows.sort(order);
+}
+
 export function buckets(values: readonly unknown[]) {
   const map = new Map<string, number[]>();
   // A gap in a sparse record column is a row with a missing key.

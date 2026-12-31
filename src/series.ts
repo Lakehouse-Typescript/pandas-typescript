@@ -18,6 +18,7 @@ import {
   notna,
   numeric,
   numericOrBigint,
+  orderedPositions,
   position,
   range,
   reindexer,
@@ -545,12 +546,15 @@ export class Series<T = unknown> implements Iterable<T | null> {
       },
     );
   }
-  sortValues(opts: SortOptions = {}) {
+  private ordered(opts: SortOptions, n: number) {
     return this.take(
-      range(this.length).sort((a, b) =>
+      orderedPositions(this.length, n, (a, b) =>
         compareValues(this.values[a], this.values[b], opts),
       ),
     );
+  }
+  sortValues(opts: SortOptions = {}) {
+    return this.ordered(opts, this.length);
   }
   sort_values(opts?: SortOptions) {
     return this.sortValues(opts);
@@ -563,10 +567,10 @@ export class Series<T = unknown> implements Iterable<T | null> {
     );
   }
   nlargest(n = 5) {
-    return this.sortValues({ ascending: false }).head(integer(n, 0));
+    return this.ordered({ ascending: false }, n);
   }
   nsmallest(n = 5) {
-    return this.sortValues().head(integer(n, 0));
+    return this.ordered({}, n);
   }
   rank(opts: RankOptions = {}) {
     const pos = range(this.length)

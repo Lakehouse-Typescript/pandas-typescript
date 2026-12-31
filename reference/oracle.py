@@ -149,6 +149,9 @@ def check(case):
     for keep in ["first", "last", False]:
         save("dups" + str(keep).lower(), df.drop_duplicates(["k", "y"], keep=keep))
     save("sort", df.sort_values(["k", "x"], ascending=[True, False], kind="stable"))
+    for op in ["nlargest", "nsmallest"]:
+        save("series" + op, getattr(s, op)(3))
+        save("frame" + op, getattr(df, op)(3, ["x", "y"]))
     save("dropna", df.dropna(subset=["x", "y"], how="all"))
     save("melt", df.melt(id_vars="k", ignore_index=False))
     for drop in [True, False]:

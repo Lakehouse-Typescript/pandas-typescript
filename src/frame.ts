@@ -15,6 +15,7 @@ import {
   maskPositions,
   names,
   notna,
+  orderedPositions,
   position,
   range,
   reindexer,
@@ -640,24 +641,30 @@ export class DataFrame<R extends object = Row> {
   drop_duplicates(subset?: Names, keep?: Keep) {
     return this.dropDuplicates(subset, keep);
   }
-  sortValues(by: Names, opts: SortByOptions = {}) {
+  private ordered(by: Names, opts: SortByOptions, n: number) {
     const cols = names(by).map((c) => this.raw(c));
     const asc = Array.isArray(opts.ascending)
       ? opts.ascending
       : cols.map(() => opts.ascending ?? true);
     assertLength(asc.length, cols.length);
+    const options = cols.map((_, k) => ({
+      ascending: asc[k],
+      naPosition: opts.naPosition,
+    }));
     return this.take(
-      range(this.length).sort((i, j) => {
+      orderedPositions(this.length, n, (i, j) => {
         for (let k = 0; k < cols.length; k++) {
-          const diff = compareValues(cols[k][i], cols[k][j], {
-            ascending: asc[k],
-            naPosition: opts.naPosition,
-          });
-          if (diff) return diff;
+          const diff = compareValues(cols[k][i], cols[k][j], options[k]);
+          if (diff) {
+            return diff;
+          }
         }
         return 0;
       }),
     );
+  }
+  sortValues(by: Names, opts: SortByOptions = {}) {
+    return this.ordered(by, opts, this.length);
   }
   sort_values(by: Names, opts?: SortByOptions) {
     return this.sortValues(by, opts);
@@ -670,10 +677,10 @@ export class DataFrame<R extends object = Row> {
     );
   }
   nlargest(n: number, by: Names) {
-    return this.sortValues(by, { ascending: false }).head(integer(n, 0));
+    return this.ordered(by, { ascending: false }, n);
   }
   nsmallest(n: number, by: Names) {
-    return this.sortValues(by).head(integer(n, 0));
+    return this.ordered(by, {}, n);
   }
   agg(op: Reduction, opts?: ReduceOptions) {
     return this.apply((s) => s.agg(op, opts));

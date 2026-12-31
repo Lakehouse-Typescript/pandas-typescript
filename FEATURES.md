@@ -21,6 +21,8 @@ Operations return new containers. The containers copy input arrays and freeze th
 
 Use `column(name)` for a column name known at runtime. `get` checks names against inferred record keys. `slice(start, end)` uses an exclusive end. Negative positions count from the end. `loc` retains every occurrence of each requested label, and `at` expects a unique match. `filter` accepts a boolean array, an aligned boolean Series, or a predicate. `query` accepts a predicate.
 
+Use `orders.nlargest(10, ["revenue", "units"])` for the ten highest revenues, breaking ties by units. Use `latency.nsmallest(10)` for the ten lowest Series values. Both methods keep the original labels, prefer earlier rows on ties and put missing values last. For small limits, they track only the best row positions and copy just the selected rows.
+
 ## Missing values and arithmetic
 
 `null`, `undefined`, `NaN`, and invalid dates share the internal representation `null`. Use `isna`, `notna`, `dropna`, `fillna`, `ffill`, and `bfill`. Series also supports linear `interpolate`, `where`, `isin`, and `between`. For frames, `dropna({ subset, how, thresh })` accepts a column selection, an any/all rule, or a minimum valid count.
