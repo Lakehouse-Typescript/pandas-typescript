@@ -74,3 +74,30 @@ test("top rows handle repeated replacements, empty inputs and invalid limits", (
     assert.throws(() => df.nsmallest(n, "x"), RangeError);
   }
 });
+
+test("object keys select the same rows as a stable sort", () => {
+  const id = Array.from({ length: 15 }, (_, i) => i);
+  const key = id.map((i) => ({ id: i }));
+  const s = new Series(key);
+  const df = new DataFrame({ group: id.map(() => 1), key, id });
+  const by = ["group", "key"];
+  for (const op of ["nlargest", "nsmallest"]) {
+    const opts = { ascending: op === "nsmallest" };
+    assert.deepEqual(s[op](3), s.sortValues(opts).head(3));
+    assert.deepEqual(
+      df[op](3, by).values,
+      df.sortValues(by, opts).head(3).values,
+    );
+  }
+});
+
+test("an object comparison after seeding can still change the cutoff", () => {
+  const values = Array.from({ length: 20 }, (_, i) =>
+    i === 0 || i === 19 ? null : { id: i },
+  );
+  const s = new Series(values);
+  for (const op of ["nlargest", "nsmallest"]) {
+    const sorted = s.sortValues({ ascending: op === "nsmallest" });
+    assert.deepEqual(s[op](3), sorted.head(3));
+  }
+});

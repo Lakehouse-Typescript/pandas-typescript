@@ -169,26 +169,65 @@ export function equalValues(a: unknown, b: unknown) {
   return equal(a, b);
 }
 
+function objectKey(value: unknown) {
+  return (
+    typeof value === "function" ||
+    (value !== null && typeof value === "object" && !(value instanceof Date))
+  );
+}
+
 /** The first n positions of a stable sort, without moving any column data. */
 export function orderedPositions(
   length: number,
   n: number,
-  compareRows: (i: number, j: number) => number,
+  columns: readonly (readonly unknown[])[],
+  options: readonly SortOptions[],
 ) {
   integer(n, 0);
   if (n === 0) {
     return [];
   }
-  // For large results, let the native stable sort order the positions once.
-  if (n >= length / 4) {
+  let needsSort = false;
+  function compareRows(i: number, j: number) {
+    for (let k = 0; k < columns.length; k++) {
+      const col = columns[k];
+      const a = col[i];
+      const b = col[j];
+      if (a === b) {
+        continue;
+      }
+      // Series and DataFrame normalize NaN to null on input. Equal
+      // infinities and signed zeros were handled above.
+      if (typeof a === "number" && typeof b === "number") {
+        return options[k].ascending === false ? b - a : a - b;
+      }
+      // Objects may coerce to the same primitive without comparing equal.
+      // Detect these during selection so scalar columns need no extra scan.
+      if (objectKey(a) || objectKey(b)) {
+        needsSort = true;
+      }
+      const diff = compareValues(a, b, options[k]);
+      if (diff) {
+        return diff;
+      }
+    }
+    return 0;
+  }
+  function sorted() {
     const rows = range(length).sort(compareRows);
     rows.length = Math.min(n, length);
     return rows;
+  }
+  if (n >= length / 4) {
+    return sorted();
   }
 
   // Seed from the better end so a sorted input in either direction doesn't
   // replace the root on every row. The other rows are still all examined.
   const fromEnd = compareRows(0, length - 1) > 0;
+  if (needsSort) {
+    return sorted();
+  }
   const start = fromEnd ? length - n : 0;
   const rows = Array.from({ length: n }, (_, i) => start + i);
   // Keep the worst retained row at the root. A tie goes to the earlier row,
@@ -217,7 +256,11 @@ export function orderedPositions(
       siftDown(0, i);
     }
   }
-  return rows.sort(order);
+  // A secondary key may first be compared when ordering the finalists.
+  if (!needsSort) {
+    rows.sort(order);
+  }
+  return needsSort ? sorted() : rows;
 }
 
 export function buckets(values: readonly unknown[]) {

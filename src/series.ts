@@ -547,11 +547,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
     );
   }
   private ordered(opts: SortOptions, n: number) {
-    return this.take(
-      orderedPositions(this.length, n, (a, b) =>
-        compareValues(this.values[a], this.values[b], opts),
-      ),
-    );
+    return this.take(orderedPositions(this.length, n, [this.values], [opts]));
   }
   sortValues(opts: SortOptions = {}) {
     return this.ordered(opts, this.length);

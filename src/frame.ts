@@ -3,7 +3,6 @@ import {
   assertLength,
   clean,
   compare,
-  compareValues,
   distinct,
   duplicates,
   equal,
@@ -651,17 +650,7 @@ export class DataFrame<R extends object = Row> {
       ascending: asc[k],
       naPosition: opts.naPosition,
     }));
-    return this.take(
-      orderedPositions(this.length, n, (i, j) => {
-        for (let k = 0; k < cols.length; k++) {
-          const diff = compareValues(cols[k][i], cols[k][j], options[k]);
-          if (diff) {
-            return diff;
-          }
-        }
-        return 0;
-      }),
-    );
+    return this.take(orderedPositions(this.length, n, cols, options));
   }
   sortValues(by: Names, opts: SortByOptions = {}) {
     return this.ordered(by, opts, this.length);

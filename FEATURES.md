@@ -21,7 +21,7 @@ Operations return new containers. The containers copy input arrays and freeze th
 
 Use `column(name)` for a column name known at runtime. `get` checks names against inferred record keys. `slice(start, end)` uses an exclusive end. Negative positions count from the end. `loc` retains every occurrence of each requested label, and `at` expects a unique match. `filter` accepts a boolean array, an aligned boolean Series, or a predicate. `query` accepts a predicate.
 
-Use `orders.nlargest(10, ["revenue", "units"])` for the ten highest revenues, breaking ties by units. Use `latency.nsmallest(10)` for the ten lowest Series values. Both methods keep the original labels, prefer earlier rows on ties and put missing values last. For small limits, they track only the best row positions and copy just the selected rows.
+Use `orders.nlargest(10, ["revenue", "units"])` for the ten highest revenues, breaking ties by units. Use `latency.nsmallest(10)` for the ten lowest Series values. Both methods keep the original labels, prefer earlier rows on ties and put missing values last. For small limits on scalar keys, they track only the best row positions and copy just the selected rows. When the comparison reaches an object key such as a record, selection falls back to the full `sortValues` order.
 
 ## Missing values and arithmetic
 
