@@ -83,12 +83,22 @@ export function label(x: unknown): Label {
     );
   throw new TypeError("Index keys must be scalars or tuples of scalars");
 }
+type RowLookup = (v: Label) => number | number[] | undefined;
+const indexPositions = new WeakMap<readonly Label[], "range" | RowLookup>();
+
 export function makeIndex(
   n: number,
   index?: readonly Label[],
 ): readonly Label[] {
-  if (!index) return Object.freeze(range(n));
+  if (!index) {
+    const labels = Object.freeze(range(n));
+    indexPositions.set(labels, "range");
+    return labels;
+  }
   assertLength(index.length, n);
+  if (indexPositions.get(index) === "range") {
+    return index;
+  }
   return Object.freeze(index.map(label));
 }
 // Length prefixes keep arbitrary strings and tuple boundaries distinct.
@@ -287,13 +297,74 @@ export function duplicates(values: readonly unknown[], keep: Keep = "first") {
 export function sameIndex(a: readonly Label[], b: readonly Label[]) {
   return a.length === b.length && a.every((v, i) => equal(v, b[i]));
 }
+function positions(index: readonly Label[]) {
+  const cached = indexPositions.get(index);
+  if (cached) {
+    return cached;
+  }
+  // Map already distinguishes primitive types. Only dates and tuples need
+  // value-based encoding, so ordinary indexes can reuse their original keys.
+  const encode: (v: Label) => Label = index.some(
+    (v) => v !== null && typeof v === "object",
+  )
+    ? key
+    : clean;
+  const map = new Map<Label, number | number[]>();
+  let cacheable = true;
+  for (let i = 0; i < index.length; i++) {
+    const v = index[i];
+    // Frozen indexes can still contain shared, mutable dates.
+    if (
+      v instanceof Date ||
+      (Array.isArray(v) && v.some((x) => x instanceof Date))
+    ) {
+      cacheable = false;
+    }
+    const k = encode(v);
+    const hit = map.get(k);
+    if (hit === undefined) {
+      map.set(k, i);
+    } else if (typeof hit === "number") {
+      map.set(k, [hit, i]);
+    } else {
+      hit.push(i);
+    }
+  }
+  const find = (v: Label) => map.get(encode(v));
+  if (cacheable) {
+    indexPositions.set(index, find);
+  }
+  return find;
+}
+
+function findLabel(find: "range" | RowLookup, length: number, v: Label) {
+  if (find === "range") {
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < length) {
+      return v;
+    }
+  } else {
+    const hits = find(v);
+    if (hits !== undefined) {
+      return hits;
+    }
+  }
+  throw new Error("Unknown label: " + String(v));
+}
+
+export function uniquePosition(index: readonly Label[], v: Label) {
+  const hit = findLabel(positions(index), index.length, v);
+  if (typeof hit !== "number") {
+    throw new Error("Ambiguous label");
+  }
+  return hit;
+}
+
 export function lookup(index: readonly Label[], labels: readonly Label[]) {
-  const map = buckets(index);
-  return labels.flatMap((v) => {
-    const hits = map.get(key(v));
-    if (!hits) throw new Error("Unknown label: " + String(v));
-    return hits;
-  });
+  if (!labels.length) {
+    return [];
+  }
+  const find = positions(index);
+  return labels.flatMap((v) => findLabel(find, index.length, v));
 }
 export function reindexer(index: readonly Label[], target: readonly Label[]) {
   if (sameIndex(index, target)) return range(index.length);

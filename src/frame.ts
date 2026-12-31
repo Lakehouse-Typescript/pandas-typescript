@@ -19,6 +19,7 @@ import {
   range,
   reindexer,
   sameIndex,
+  uniquePosition,
   type DType,
   type Keep,
   type Label,
@@ -398,7 +399,8 @@ export class DataFrame<R extends object = Row> {
     for (let i = 0; i < this.length; i++) yield [this.index[i], this.row(i)];
   }
   at<K extends keyof R & string>(v: Label, c: K) {
-    return this.get(c).at(v);
+    const value = this.raw(c)[uniquePosition(this.index, v)] as R[K];
+    return clean(value);
   }
   iat(i: number, j: number) {
     return this.raw(this.columns[position(j, this.columns.length)])[

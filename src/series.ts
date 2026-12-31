@@ -23,6 +23,7 @@ import {
   range,
   reindexer,
   sameIndex,
+  uniquePosition,
   type Keep,
   type Label,
   type SortOptions,
@@ -149,9 +150,7 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return this.values[position(i, this.length)];
   }
   at(v: Label) {
-    const hits = lookup(this.index, [v]);
-    if (hits.length !== 1) throw new Error("Ambiguous label");
-    return this.values[hits[0]];
+    return this.values[uniquePosition(this.index, v)];
   }
   take(indices: readonly number[]): Series<T> {
     const p = indices.map((i) => position(i, this.length));

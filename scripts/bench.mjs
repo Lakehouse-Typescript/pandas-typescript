@@ -36,6 +36,16 @@ assert.equal(
   values.slice(-100).reduce((s, v) => s + v, 0) / 100,
 );
 const series = df.get("value");
+const byLabel = new DataFrame(
+  { value: values },
+  { index: values.map((_, i) => "row" + i) },
+);
+const lookups = Array.from({ length: 100 }, (_, i) => (i * 1327) % n);
+const expected = lookups.reduce((sum, i) => sum + values[i], 0);
+const observed = timed("100 label lookups", () =>
+  lookups.reduce((sum, i) => sum + byLabel.at("row" + i, "value"), 0),
+);
+assert.equal(observed, expected);
 const top = timed("10 largest rows", () => df.nlargest(10, "value"));
 assert.equal(top.length, 10);
 assert.equal(top.index[0], Math.min(n, 1000) - 1);
