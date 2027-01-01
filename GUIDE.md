@@ -160,7 +160,7 @@ console.log(halfHours.get("power").interpolate().values); // [1.5, 2.75, 4]
 console.log(readings.get("power").rolling(2).mean().values); // [null, 1.5, 3]
 ```
 
-The 01:30 bin falls halfway between two observed means. Calling `interpolate()` on the evenly spaced bins estimates 2.75 for that interval and keeps the original time labels. The original series still records the gap as `null`.
+The 01:30 bin falls halfway between two observed means. Calling `interpolate()` on the evenly spaced bins estimates 2.75 for that interval and keeps the original time labels. The original series keeps `null` at 01:30.
 
 ## Development
 

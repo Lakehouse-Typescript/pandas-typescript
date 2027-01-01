@@ -29,7 +29,7 @@ Use `orders.nlargest(10, ["revenue", "units"])` for the ten highest revenues, br
 
 `null`, `undefined`, `NaN`, and invalid dates share the internal representation `null`. Use `isna`, `notna`, `dropna`, `fillna`, `ffill`, and `bfill`. Series also supports linear `interpolate`, `where`, `isin`, and `between`. For frames, `dropna({ subset, how, thresh })` accepts a column selection, an any/all rule, or a minimum valid count.
 
-Use `add`, `sub`, `mul`, `div`, `eq`, `ne`, `lt`, `le`, `gt`, and `ge` with scalars or labeled data. Frames align rows and columns. A Series operand on a frame broadcasts by column name. Identical row indexes pair positionally. Different indexes use sorted union alignment with repeated labels expanded into matching pairs. Arithmetic propagates missing cells. Comparisons with missing values return false except for `ne`.
+Use `add`, `sub`, `mul`, `div`, `eq`, `ne`, `lt`, `le`, `gt`, and `ge` with scalars or labeled data. Frames align rows and columns. A Series operand on a frame broadcasts by column name. Identical row indexes pair positionally. Different indexes use sorted union alignment with repeated labels expanded into matching pairs. Arithmetic propagates missing cells. For missing values, `ne` returns true and the other comparisons return false.
 
 For exact integer arithmetic, use `add`, `sub`, `mul` or `diff`. When either input for a column contains a `bigint`, the entire result column uses `bigint` for present values. Combine these values with safe integer numbers. Division uses JavaScript numbers.
 
@@ -97,7 +97,7 @@ Each aggregation has a flat output name, such as `units_sum` or `typical`. A cal
 
 ### Check merge keys
 
-Use `orders.merge(prices, { on: "sku", validate: "m:1" })` to catch duplicate prices before they multiply order rows. The check covers the entire price list, including SKUs without orders. Repeated null keys also count as duplicates.
+Use `orders.merge(prices, { on: "sku", validate: "m:1" })` to catch duplicate prices before they multiply order rows. The check covers the entire price list, including SKUs awaiting their first order. Repeated null keys also count as duplicates.
 
 - `"1:1"` or `"one_to_one"` checks both sides.
 - `"1:m"` or `"one_to_many"` checks the left side.
@@ -219,4 +219,4 @@ writeJSON(orders); // '[{"id":"9007199254740992"},{"id":"9007199254740993"}]'
 
 The package follows pandas behavior for the operations in the local comparison suite. It uses eager in-memory tables, unique string columns, nullable JavaScript values, and UTC dates at millisecond precision. The API uses explicit methods for indexing and arithmetic. Common aliases include `read_csv`, `read_json`, `to_numeric`, `to_datetime`, `date_range`, `get_dummies`, `groupby`, `set_index`, `reset_index`, `sort_values`, `drop_duplicates`, `value_counts`, `pct_change` on Series, `pivot_table`, and `to_csv`.
 
-The reference suite exercises randomized numeric and categorical records with missing cells and duplicate keys. It checks Series and frame alignment, ranks, statistics, rolling and exponential windows, grouped aggregations and transforms, joins, pivots, melting, concatenation, category encoding, cross-tabs, and time bins. The local Node.js suite additionally covers text parsing, invalid inputs, composite keys, date boundaries, precision, and empty tables.
+The reference suite exercises randomized numeric and categorical records with missing cells and duplicate keys. It checks Series and frame alignment, ranks, statistics, rolling and exponential windows, grouped aggregations and transforms, joins, pivots, melting, concatenation, category encoding, cross-tabs, and time bins. The local Node.js suite also checks text parsing, input validation, composite keys, date boundaries, precision, and empty tables.
