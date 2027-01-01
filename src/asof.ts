@@ -75,9 +75,16 @@ function groupAt(frame: DataFrame<object>, columns: readonly string[]) {
 // Both operands have the same type. Subtract before comparing distances so
 // adjacent microseconds above the safe number range remain distinct.
 function difference(high: Time, low: Time): Time {
-  return typeof high === "bigint"
-    ? high - (low as bigint)
-    : high - (low as number);
+  if (typeof high === "bigint") return high - (low as bigint);
+  const distance = high - (low as number);
+  // Even two safe epoch values can be more than 2^53 milliseconds apart.
+  if (
+    distance > Number.MAX_SAFE_INTEGER &&
+    Number.isInteger(high) &&
+    Number.isInteger(low)
+  )
+    return BigInt(high) - BigInt(low);
+  return distance;
 }
 
 /** Pair each sorted observation with at most one row from the same group. */
@@ -163,7 +170,7 @@ export function mergeAsOf(
   // in reverse gives the earliest future row, including the first of any ties.
   const matches = new Array<number>(left.length).fill(-1);
   function sweep(backward: boolean) {
-    const candidates = new Map<string, number>();
+    const candidates = la.length ? new Map<string, number>() : undefined;
     const step = backward ? 1 : -1;
     let j = backward ? 0 : right.length - 1;
     for (
@@ -176,11 +183,12 @@ export function mergeAsOf(
         const other = y.times[j];
         if (other === at && !allowExactMatches) break;
         if (backward ? other > at : other < at) break;
-        candidates.set(rightGroup(j), j);
+        candidates?.set(rightGroup(j), j);
         j += step;
       }
-      const match = candidates.get(leftGroup(i));
-      if (match === undefined) continue;
+      // Without groups the last eligible row is immediately behind the cursor.
+      const match = candidates ? candidates.get(leftGroup(i)) : j - step;
+      if (match === undefined || match < 0 || match >= right.length) continue;
       const prior = matches[i];
       if (tolerance !== undefined || prior !== -1) {
         const distance = backward

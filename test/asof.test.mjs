@@ -255,3 +255,19 @@ test("invalid options and trailing invalid keys fail before returning a result",
     assert.throws(() => b.mergeAsOf(a, { on: "t" }));
   }
 });
+
+test("large integer distances preserve nearest order and inclusive date tolerance", () => {
+  const events = new DataFrame({ t: [-1, 0, 1] });
+  const samples = new DataFrame({ t: [-1e16, 1e16], v: [7, 8] });
+  assert.deepEqual(
+    events.mergeAsOf(samples, { on: "t", direction: "nearest" }).raw("v"),
+    [7, 7, 8],
+  );
+
+  const dates = new DataFrame({ t: [new Date(5e15), new Date(5e15 + 1)] });
+  const past = new DataFrame({ t: [new Date(-5e15)], v: [7] });
+  assert.deepEqual(
+    dates.mergeAsOf(past, { on: "t", tolerance: 1e16 }).raw("v"),
+    [7, null],
+  );
+});
