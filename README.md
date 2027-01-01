@@ -2,7 +2,7 @@
 
 Read a CSV, join it to a price list and calculate sales by region. Use `Series` and `DataFrame` for time series, grouping and statistics with JavaScript arrays, dates and iterables.
 
-Node.js 20+ · [Quick start](#quick-start) · [Next step](#keep-sql-column-names) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#keep-sql-column-names) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -61,9 +61,19 @@ When prices change, use `mergeAsOf` to [match each sale to the price in effect a
 
 [Stream Arrow and Parquet batches](FEATURES.md#group-a-stream) with `groupByBatches`. Choose a group limit and a page size, then use the optional SQLite adapter on Node.js to keep larger results on disk.
 
-## Install the local build
+<a id="install-the-local-build"></a>
 
-Run `npm pack` here, then `npm install /path/to/pandas-typescript-0.1.0.tgz` in your app. Import the package as `pandas-typescript`.
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command imports `DataFrame` from the archive and prints its name.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+(cd "$app" && node --input-type=module -e "import { DataFrame } from 'pandas-typescript'; console.log(DataFrame.name)")
+```
 
 ## Keep SQL column names
 

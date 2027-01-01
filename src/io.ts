@@ -1,7 +1,7 @@
 import { DataFrame } from "./frame.js";
 import { distinct, integer, isna, range, type Row } from "./core.js";
 import { convert } from "./accessors.js";
-type CSVOptions = { sep?: string; quote?: string };
+export type CSVOptions = { sep?: string; quote?: string };
 export type CSVWriteOptions = CSVOptions & {
   index?: boolean;
   header?: boolean;

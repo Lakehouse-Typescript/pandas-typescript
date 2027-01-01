@@ -2,6 +2,7 @@ export {
   DataFrame,
   fromQueryResult,
   type QueryResult,
+  type QueryColumns,
   type Columns,
   type DropNAOptions,
   type FrameOptions,
@@ -69,6 +70,7 @@ export {
   type CSVWriteOptions,
   type JSONReadOptions,
   type JSONWriteOptions,
+  type CSVOptions,
 } from "./io.js";
 export {
   toNumeric,
@@ -77,6 +79,8 @@ export {
   toDatetime as to_datetime,
   dateRange,
   dateRange as date_range,
+  type StringMethods,
+  type DateMethods,
 } from "./accessors.js";
 export { join, type JoinOptions, type Operand } from "./operations.js";
 export {
@@ -102,6 +106,7 @@ export {
   type BatchReduction,
   type BatchGroupOptions,
   type GroupSpill,
+  type GroupState,
 } from "./batch-groups.js";
 export type {
   MaskedMatrixReader,

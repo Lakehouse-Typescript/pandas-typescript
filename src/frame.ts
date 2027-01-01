@@ -69,19 +69,83 @@ type ColumnInput<T> =
 export type Columns<R extends object> = {
   [K in keyof R]: ColumnInput<R[K]>;
 };
-export type RecordOf<R> = { [K in keyof R]-?: NonNullable<R[K]> | null };
+// An index signature describes possible column names, including absent keys.
+export type RecordOf<R> = {
+  [K in keyof R]: Record<never, never> extends Record<K, unknown>
+    ? R[K] | null | undefined
+    : NonNullable<R[K]> | null;
+};
 export type FrameOptions = {
   index?: readonly Label[];
   columns?: readonly string[];
   indexName?: string;
   indexNames?: readonly string[];
 };
+export type QueryColumns = readonly (string | { readonly name: string })[];
 /** The collected rows and ordered column names of a SQL query. */
-export interface QueryResult<R extends object = object> {
-  readonly columns: readonly (string | { readonly name: string })[];
+export interface QueryResult<
+  R extends object = object,
+  C extends QueryColumns = QueryColumns,
+> {
+  readonly columns: C;
   readonly rows: readonly R[];
 }
-type QueryRecord<R extends object> = [R] extends [readonly unknown[]] ? Row : R;
+type ColumnLabel<C> = C extends { readonly name: infer N extends string }
+  ? N
+  : C & string;
+type Slots<C> = keyof C & `${number}`;
+
+// A choice in one slot supplies just one name. Keep fixed siblings required.
+type FixedLabel<N extends string, All = N> = N extends unknown
+  ? [All] extends [N]
+    ? Record<never, never> extends Record<N, unknown>
+      ? never
+      : N
+    : never
+  : never;
+type CellAt<R extends readonly unknown[], I> = [R] extends [never]
+  ? unknown
+  : I extends keyof R
+    ? R[I]
+    : R[number];
+type PositionalRow<
+  C extends QueryColumns,
+  R extends readonly unknown[],
+> = C extends QueryColumns
+  ? {
+      [I in Slots<C> as FixedLabel<ColumnLabel<C[I]>>]: CellAt<R, I>;
+    } & (number extends C["length"]
+      ? Partial<Record<ColumnLabel<C[number]>, CellAt<R, number>>>
+      : string extends ColumnLabel<C[number]>
+        ? Partial<Record<string, CellAt<R, number>>>
+        : { [I in Slots<C> as ColumnLabel<C[I]>]?: CellAt<R, I> })
+  : never;
+
+// A variadic tuple exposes indexed keys for its prefix only.
+type FixedSuffix<
+  C extends readonly string[],
+  Found extends string = never,
+> = C extends readonly [
+  ...infer Rest extends string[],
+  infer Last extends string,
+]
+  ? FixedSuffix<Rest, Found | FixedLabel<Last>>
+  : Found;
+type FixedKeys<C extends readonly string[]> =
+  | {
+      [I in Slots<C>]: FixedLabel<C[I]>;
+    }[Slots<C>]
+  | (number extends C["length"] ? FixedSuffix<C> : never);
+type Selected<R, C extends readonly string[]> = C extends readonly string[]
+  ? Required<Pick<R, keyof R & FixedKeys<C>>> &
+      Partial<Pick<R, keyof R & C[number]>>
+  : never;
+type QueryRecord<Q extends QueryResult> =
+  Q extends QueryResult<infer R>
+    ? [R] extends [readonly unknown[]]
+      ? PositionalRow<Q["columns"], R>
+      : R
+    : never;
 export type DropNAOptions = {
   subset?: Names;
   how?: "any" | "all";
@@ -213,9 +277,9 @@ export class DataFrame<R extends object = Row> {
   ) {
     return new DataFrame<T>(rows, options);
   }
-  static fromQueryResult<Q extends QueryResult>(
+  static fromQueryResult<const Q extends QueryResult>(
     result: Q,
-  ): DataFrame<QueryRecord<Q["rows"][number]>>;
+  ): DataFrame<QueryRecord<Q>>;
   static fromQueryResult({ columns, rows }: QueryResult) {
     if (!Array.isArray(columns) || !Array.isArray(rows))
       throw new TypeError("Expected query columns and rows as arrays");
@@ -458,13 +522,13 @@ export class DataFrame<R extends object = Row> {
   tail(n = 5) {
     return this.slice(n === 0 ? this.length : -integer(n));
   }
-  select<K extends keyof R & string>(
-    cols: readonly K[],
-  ): DataFrame<Pick<R, K>> {
-    return new DataFrame<Pick<R, K>>(
+  select<const C extends readonly (keyof R & string)[]>(
+    cols: C,
+  ): DataFrame<Selected<R, C>> {
+    return new DataFrame<Selected<R, C>>(
       Object.fromEntries(
         cols.map((c) => [c, this.raw(c)]),
-      ) as unknown as Columns<Pick<R, K>>,
+      ) as unknown as Columns<Selected<R, C>>,
       { ...this.options(), columns: cols },
     );
   }

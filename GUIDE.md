@@ -18,6 +18,13 @@ console.log(sales.toRecords()); // [{ id: 9007199254740993n, store: "Oslo" }]
 
 DuckDB, Doris and Greptime supply named records. Iceberg SQL and Spark SQL supply positional rows. Both forms accept column names or objects with a `name` field. Give each column a unique, nonempty alias and each row one value per column. Use `null` for SQL NULL. The frame keeps native values such as `bigint` and applies its usual [missing-value rules](FEATURES.md#missing-values-and-arithmetic).
 
+For positional results, use a tuple such as
+`QueryResult<readonly [bigint, string | null], readonly ["id", "item"]>`.
+An inline selection or a list declared with `as const` keeps each field's
+type. With `select(["id", ...names])`, `id` stays required and the fields
+chosen at runtime are optional. Check for `undefined` to distinguish a
+missing field from a SQL `null`.
+
 ## Select features for a model
 
 Use the `columns` option to read just the fields a model needs, in training order. Call `toMatrix()` to get a `number[][]` for a numerical library such as `sklearn-typescript`. It checks every selected value and reports the column name and row position for missing or nonfinite measurements. Keep the labels alongside the rows to match each prediction back to its source.
