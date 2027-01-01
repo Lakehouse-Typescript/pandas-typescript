@@ -33,6 +33,8 @@ import {
   combineIntegers,
   covariance,
   exactInteger,
+  orderedNumbers,
+  sortedQuantile,
   quantile,
   reduce,
   type IntegerResult,
@@ -528,15 +530,16 @@ export class Series<T = unknown> implements Iterable<T | null> {
     return this.paired(other, false, ddof, minPeriods);
   }
   describe() {
+    const sorted = orderedNumbers(this.values.filter(notna));
     return new Series(
       [
-        this.count(),
+        sorted.length,
         this.mean(),
         this.std(),
         this.min(),
-        this.quantile(0.25),
-        this.median(),
-        this.quantile(0.75),
+        sortedQuantile(sorted, 0.25),
+        sortedQuantile(sorted, 0.5),
+        sortedQuantile(sorted, 0.75),
         this.max(),
       ],
       {

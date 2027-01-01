@@ -390,3 +390,26 @@ test("remainders preserve small values against large divisors", () => {
   assert.deepEqual(new Series([-1, -2, -3]).mod(-1e20).values, [-1, -2, -3]);
   assert.deepEqual(new Series([1, null]).mod(0).values, [null, null]);
 });
+
+test("upper quantiles preserve small endpoint contributions", () => {
+  const s = new Series([-(2 ** 54), 1]);
+  const q = 1 - 2 ** -53;
+  assert.equal(s.quantile(q), -1);
+  assert.deepEqual(s.rolling(2).quantile(q).values, [null, -1]);
+});
+
+test("describe matches individual reductions with missing values", () => {
+  for (const values of [[], [null, NaN], [4, null, 2, NaN, 1, 4]]) {
+    const s = new Series(values);
+    assert.deepEqual(s.describe().values, [
+      s.count(),
+      s.mean(),
+      s.std(),
+      s.min(),
+      s.quantile(0.25),
+      s.median(),
+      s.quantile(0.75),
+      s.max(),
+    ]);
+  }
+});

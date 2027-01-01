@@ -40,7 +40,7 @@ export function quantile(
     throw new RangeError("Quantile must be between 0 and 1");
   return sortedQuantile(orderedNumbers(values.filter(notna)), q, interpolation);
 }
-function orderedNumbers(values: readonly unknown[]) {
+export function orderedNumbers(values: readonly unknown[]) {
   return values.map(numeric).sort((a, b) => a - b);
 }
 export function sortedQuantile(
@@ -76,6 +76,8 @@ export function linearQuantile(a: number, b: number, fraction: number) {
     if (!Number.isFinite(b - a)) {
       return a * (1 - fraction) + b * fraction;
     }
+    // Interpolate from the nearer endpoint to limit cancellation.
+    if (fraction > 0.5) return b - (b - a) * (1 - fraction);
   }
   return a + (b - a) * fraction;
 }
@@ -112,9 +114,13 @@ export function reduce(
   opts: ReduceOptions = {},
 ): unknown {
   if (op === "size") return values.length;
+  if (op === "count") {
+    let count = 0;
+    for (const value of values) if (notna(value)) count++;
+    return count;
+  }
   const valid = values.filter(notna),
     n = valid.length;
-  if (op === "count") return n;
   if (op === "nunique") return new Set(valid.map(key)).size;
   if (
     (opts.skipna === false && n !== values.length) ||
