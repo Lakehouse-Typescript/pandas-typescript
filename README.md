@@ -2,7 +2,7 @@
 
 Read a CSV, join it to a price list and calculate sales by region. Use `Series` and `DataFrame` for time series, grouping and statistics with JavaScript arrays, dates and iterables.
 
-Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#keep-sql-column-names) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Keep SQL column names](#keep-sql-column-names) · [Features](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/pandas-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -65,7 +65,7 @@ When prices change, use `mergeAsOf` to [match each sale to the price in effect a
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command imports `DataFrame` from the archive and prints its name.
+Run these commands from the repository root to test the package in a temporary project. The final command prints `DataFrame`, confirming that the installed package exports it.
 
 ```sh
 npm install

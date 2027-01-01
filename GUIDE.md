@@ -1,6 +1,8 @@
 # pandas DataFrame recipes
 
-[Quick start](README.md) · [Analyze SQL results](#analyze-sql-results) · [Select features for a model](#select-features-for-a-model) · [Work with labels](#work-with-labels) · [Keep column types through a calculation](#keep-column-types-through-a-calculation) · [Analyze a time series](#analyze-a-time-series)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Features](FEATURES.md)
+
+[Analyze SQL results](#analyze-sql-results) · [Select features for a model](#select-features-for-a-model) · [Work with labels](#work-with-labels) · [Keep column types through a calculation](#keep-column-types-through-a-calculation) · [Analyze a time series](#analyze-a-time-series)
 
 ## Analyze SQL results
 

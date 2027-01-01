@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { DataFrame, readCSV } from "pandas-typescript";
 
 const orders = readCSV(`region,sku,units

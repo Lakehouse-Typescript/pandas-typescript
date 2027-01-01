@@ -1,5 +1,9 @@
 # API guide
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Guide](GUIDE.md)
+
+[Data model](#data-model) · [Missing values and arithmetic](#missing-values-and-arithmetic) · [Summaries and windows](#summaries-and-windows) · [Grouping and combining tables](#grouping-and-combining-tables) · [Arrow and Parquet batches](#arrow-and-parquet-batches) · [Text interchange](#text-interchange) · [Compatibility conventions](#compatibility-conventions)
+
 ## Data model
 
 Use `new Series(values, { index, name })` and `new DataFrame(recordsOrColumns, { index, columns })`. `DataFrame.fromRows(matrix, columns)` gives each position in a matrix a column name. `fromRecords` and `fromColumns` offer explicit construction forms.
